@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { ThemeToggle } from './ThemeToggle';
-import { ADMIN_NAV } from '@/lib/adminNav';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, Headphones, MapPin, ShoppingCart, User } from 'lucide-react';
 import { Logo } from './Logo';
@@ -23,7 +22,6 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
         <Logo />
         <span className="rounded bg-brand-mint px-2 py-0.5 text-xs font-semibold text-brand">{pathname.startsWith('/admin') ? 'Admin' : pathname.startsWith('/delivery') ? 'Delivery partner' : 'Pharmacy partner'}</span>
-        {pathname.startsWith('/admin') && user?.role === 'admin' && user.adminRole && <nav className="order-last flex w-full gap-1 overflow-x-auto text-sm md:order-none md:w-auto" aria-label="Admin sections">{ADMIN_NAV.filter((n) => n.roles.includes(user.adminRole!)).map((n) => <Link key={n.href} href={n.href} className="btn-ghost !px-2">{n.label}</Link>)}</nav>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Account">
           <ThemeToggle />
           <Link href="/" className="btn-ghost !px-2">Customer site</Link>
