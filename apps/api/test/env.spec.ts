@@ -1,6 +1,6 @@
 import { assertEnv, envProblems } from '../src/config/validate-env';
 
-const good = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', DATA_ENCRYPTION_KEY: 'a'.repeat(64), JWT_ACCESS_SECRET: 'k9Qz3vX7mLp2Rt8Wn5Yc1Bd4Hf6Js0Ae', WEB_ORIGIN: 'https://trymed.example', SMS_PROVIDER_KEY: 'k', STORAGE_DIR: '/var/data', RAZORPAY_KEY_ID: 'a', RAZORPAY_KEY_SECRET: 'b', RAZORPAY_WEBHOOK_SECRET: 'c' } as NodeJS.ProcessEnv;
+const good = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', DATA_ENCRYPTION_KEY: 'a'.repeat(64), JWT_ACCESS_SECRET: 'k9Qz3vX7mLp2Rt8Wn5Yc1Bd4Hf6Js0Ae', WEB_ORIGIN: 'https://trymed.example', SMS_GATEWAY_USER: 'u', SMS_GATEWAY_PASSWORD: 'p', STORAGE_DIR: '/var/data', RAZORPAY_KEY_ID: 'a', RAZORPAY_KEY_SECRET: 'b', RAZORPAY_WEBHOOK_SECRET: 'c' } as NodeJS.ProcessEnv;
 
 describe('startup configuration checks', () => {
   it('accepts a complete production configuration', () => { expect(envProblems(good)).toEqual([]); expect(() => assertEnv(good)).not.toThrow(); });
@@ -18,6 +18,7 @@ describe('startup configuration checks', () => {
     const e = { ...good, RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '' } as NodeJS.ProcessEnv;
     expect(() => assertEnv(e)).not.toThrow();
   });
-  it('treats a missing SMS key as a warning too (email sign-in still works)', () => { expect(() => assertEnv({ ...good, SMS_PROVIDER_KEY: '' } as NodeJS.ProcessEnv)).not.toThrow(); });
+  it('treats a missing SMS key as a warning too (email sign-in still works)', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_USER: '', SMS_GATEWAY_PASSWORD: '' } as NodeJS.ProcessEnv)).not.toThrow(); });
+  it('a half-set SMS gateway is a fatal misconfiguration', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_PASSWORD: '' } as NodeJS.ProcessEnv)).toThrow(/partly configured/); });
   it('only warns in development', () => { expect(() => assertEnv({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).not.toThrow(); });
 });

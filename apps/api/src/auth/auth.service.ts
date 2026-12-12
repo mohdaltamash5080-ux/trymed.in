@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomInt } from 'crypto';
 import { DbService } from '../db/db.service';
 import { normaliseMobile, Theme } from './dto';
 import { MfaService } from './mfa.service';
+import { SmsService } from './sms.service';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const OTP_TTL_MS = 5 * 60_000;
@@ -16,7 +17,7 @@ export interface SessionUser { id: string; role: string; fullName: string; mobil
 @Injectable()
 export class AuthService {
   private readonly log = new Logger('Auth');
-  constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly mfa: MfaService) {}
+  constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly mfa: MfaService, private readonly sms: SmsService) {}
 
   private get demoMode() {
     return process.env.OTP_DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production';
@@ -28,25 +29,35 @@ export class AuthService {
       `SELECT count(*) n FROM otp_challenges WHERE mobile=$1 AND created_at > now() - interval '10 minutes'`, [mobile]);
     if (Number(recent?.n) >= 3) throw new HttpException('Too many OTP requests. Try again in a few minutes.', 429);
 
+    // Overall cap so a flood of requests cannot use up the phone's SIM or the gateway quota. Email sign-in is unaffected.
+    if (!this.demoMode) {
+      const cap = Number(process.env.SMS_MAX_PER_HOUR) || 60;
+      const hour = await this.db.one<{ n: string }>(`SELECT count(*) n FROM otp_challenges WHERE created_at > now() - interval '1 hour'`);
+      if (Number(hour?.n) >= cap) throw new HttpException('Mobile sign-in is busy right now. Please use email sign-in or try again later.', 429);
+    }
+
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.db.query(
-      `INSERT INTO otp_challenges (mobile, code_hash, expires_at) VALUES ($1,$2,$3)`,
+    const ins = await this.db.one<{ id: string }>(
+      `INSERT INTO otp_challenges (mobile, code_hash, expires_at) VALUES ($1,$2,$3) RETURNING id`,
       [mobile, sha(`${mobile}:${code}`), new Date(Date.now() + OTP_TTL_MS)]);
 
     if (this.demoMode) {
-      // Clearly labelled demo mode: no SMS provider is connected.
+      // Clearly labelled demo mode: the code is returned instead of sent. Never active in production.
       return { sent: true, demoMode: true, demoCode: code };
     }
-    if (!process.env.SMS_PROVIDER_KEY) {
-      throw new HttpException('SMS provider is not configured', 503);
+    if (!this.sms.configured()) throw new HttpException('Mobile sign-in is not available. Please use email sign-in.', 503);
+    try {
+      await this.sms.send(mobile, `TRYMED: ${code} is your login code. It is valid for 5 minutes. Do not share it with anyone.`);
+    } catch (e) {
+      // A code that never reached the phone should not count against the person's limit.
+      await this.db.query(`DELETE FROM otp_challenges WHERE id=$1`, [ins!.id]);
+      throw new HttpException('We could not send the code right now. Please try again, or use email sign-in.', 503);
     }
-    // TODO(phase 2 integration): call the SMS provider here.
-    this.log.warn('SMS provider key set but sender not implemented');
-    throw new HttpException('SMS delivery is not implemented yet', 503);
+    return { sent: true };
   }
 
-  /** True only when a code can actually reach the user: demo mode, or a real sender (none is implemented yet). */
-  otpAvailable(): boolean { return this.demoMode; }
+  /** True only when a code can actually reach the user: demo mode, or a configured SMS gateway. */
+  otpAvailable(): boolean { return this.demoMode || this.sms.configured(); }
 
   async verifyOtp(rawMobile: string, code: string, fullName?: string, theme: Theme = 'system') {
     const mobile = normaliseMobile(rawMobile);

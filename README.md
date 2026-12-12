@@ -98,7 +98,7 @@ cd apps/web && npm i && npm run build && npm start      # :3000 (proxies /api to
 Tests: `cd apps/api && npx jest --runInBand` (e2e tests need the seeded database).
 
 ## Demo mode
-`OTP_DEMO_MODE=true` returns the OTP in the API response because no SMS provider is connected. It is ignored when `NODE_ENV=production`. Set `SMS_PROVIDER_KEY` and implement the sender in `auth.service.ts` before launch.
+`OTP_DEMO_MODE=true` returns the OTP in the API response because no SMS provider is connected. It is ignored when `NODE_ENV=production`. In production, set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` (see DEPLOYMENT.md, "Mobile OTP by SMS").
 
 ## Credentials needed later
 Maps (Mapbox/Google), Razorpay, FCM, SMS provider, object storage, Google client ID. See `docs/ARCHITECTURE.md`.

@@ -20,7 +20,9 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   if (prod) {
     if (env.OTP_DEMO_MODE === 'true') p.push('OTP_DEMO_MODE must not be true in production (it returns login codes in the API response).');
     if (!env.WEB_ORIGIN || !/^https:\/\//.test(env.WEB_ORIGIN) || /localhost|127\.0\.0\.1/.test(env.WEB_ORIGIN)) p.push('WEB_ORIGIN must be the public https origin of the website in production.');
-    if (!env.SMS_PROVIDER_KEY) p.push('SMS_PROVIDER_KEY is not set: mobile OTP sign-in is unavailable (email sign-in still works).');
+    const smsUser = !!env.SMS_GATEWAY_USER, smsPass = !!env.SMS_GATEWAY_PASSWORD;
+    if (smsUser !== smsPass) p.push('SMS gateway is partly configured: set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD together.');
+    else if (!smsUser) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD.');
     if (rz === 0) p.push('Razorpay is not configured: online payments will be unavailable (cash on delivery only). Set the three RAZORPAY_* values to enable them.');
     if (!env.STORAGE_DIR) p.push('STORAGE_DIR is not set: uploaded documents need a private, persistent directory.');
   }
@@ -28,7 +30,7 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
 }
 
 // In production every problem is fatal except the ones that only disable an optional feature.
-const OPTIONAL = [/^Razorpay is not configured/, /^SMS_PROVIDER_KEY is not set/];
+const OPTIONAL = [/^Razorpay is not configured/, /^SMS gateway is not configured/];
 export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
   const all = envProblems(env);
   const fatal = all.filter((m) => !OPTIONAL.some((r) => r.test(m)));

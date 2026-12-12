@@ -12,8 +12,8 @@ This is a checklist for a first staging/production setup. Nothing here has been 
 ## Steps
 1. Create the database and apply migrations in order: `db/migrations/001` through `011` (`psql -f` each). Do **not** load `db/seeds` (fictional demo data) or run `seed-demo-accounts.js` (it refuses in production).
 2. Generate secrets: `openssl rand -hex 32` for `DATA_ENCRYPTION_KEY`; long random values for `JWT_ACCESS_SECRET`. Store them in a secrets manager, not in the repo. Back up the encryption key separately: losing it makes encrypted bank and MFA data unrecoverable.
-3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, `SMS_PROVIDER_KEY`, `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
-4. Implement the SMS sender in `auth.service.ts` (no provider is integrated; mobile OTP does not work in production until you do).
+3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` (see "Mobile OTP by SMS" below), `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
+4. Mobile OTP is sent by `auth/sms.service.ts` through an Android phone (see below). Without the two SMS values, mobile OTP stays off and email sign-in still works.
 5. Terminate TLS in front of both services and set HSTS. Restrict the database to the API's network.
 6. Create the first super-admin directly in the database, enrol MFA at first login, then create other staff from `/admin/staff`.
 7. Configure the Razorpay webhook to `POST /payments/webhook`.
@@ -42,7 +42,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -e ADMIN
 Then open `https://your-domain`, sign in as that admin, and set up your authenticator app (mandatory for admins).
 
 What this setup does and does not give you:
-- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until an SMS sender is implemented and `SMS_PROVIDER_KEY` is set. Cash on delivery works; online payment needs the three Razorpay values.
+- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` are set. Cash on delivery works; online payment needs the three Razorpay values.
 - **No demo logins.** The shared demo password must never exist on a public site. To see the pharmacy side: register a pharmacy through the site, then approve it from the admin dashboard. The seeded demo pharmacies have no owner accounts.
 - If you load the demo catalogue on a public domain, anyone can browse it (it is labelled fictional). To keep a preview private, enable the `basic_auth` line in `deploy/Caddyfile` and set `PREVIEW_PASSWORD_HASH`.
 - `TRUST_PROXY_HOPS=1` (already in the compose file) makes the API use the real visitor IP, which Caddy sets. Without it every visitor shares one rate-limit bucket; with too high a value, visitors could spoof their IP. Keep it equal to the number of proxies in front of the API.
@@ -88,3 +88,14 @@ The pin-on-map location picker (header location, checkout address, pharmacy regi
 2. Enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API**.
 3. Create an API key and restrict it: **HTTP referrers** = `https://trymed.in/*`, `https://www.trymed.in/*`, `https://trymed.vercel.app/*`; **API restrictions** = the three APIs above. Set a daily quota/budget alert.
 4. Add the key to Vercel as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (production and preview) and redeploy. The key is public in the browser by design, so the referrer restriction is what protects it.
+
+
+## Mobile OTP by SMS (android-sms-gateway)
+
+The API sends login codes through an Android phone with a SIM, using the open-source [android-sms-gateway](https://github.com/capcom6/android-sms-gateway) app in **Cloud Server** mode.
+
+1. Install the app on the phone (see the project page for the APK / store link) and switch on **Cloud Server** in the app. It shows a **username** and **password** for the cloud service.
+2. On Render, set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` to those two values (never paste them in chat or commit them). Redeploy the API. Optional: `SMS_GATEWAY_URL` for a self-hosted private server, `SMS_MAX_PER_HOUR` (default 60) as an overall cap.
+3. Check `GET /auth/config`: `otpAvailable` becomes `true` and the login page shows the mobile tab. Test with your own number before telling anyone.
+
+Know the limits: the phone must stay on, charged, with the app running and internet access. Carriers limit how many texts a SIM can send, and in India texts sent by an application normally go through a registered sender and approved templates, so a plain SIM may be throttled or blocked. Treat this as a pilot setup and move to a registered SMS provider before real launch. The sender is isolated in `sms.service.ts`, so switching provider is a small change. A failed send returns a friendly 503 and mentions email sign-in; the code is never logged.
