@@ -1,9 +1,16 @@
 import { BadRequestException, Global, Injectable, Module } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 
-export interface Settings { deliveryFeePaise: number; freeDeliveryAbovePaise: number; platformFeePaise: number; partnerEarningPaise: number; commissionBps: number | null }
+export interface Settings { deliveryFeePaise: number; freeDeliveryAbovePaise: number; platformFeePaise: number; partnerEarningPaise: number; earnLowUpToPaise: number; earnMidUpToPaise: number; earnMidPaise: number; earnHighPaise: number; commissionBps: number | null }
+
+/** What a delivery partner earns for an order, by the value of the medicines (not fees): below the first limit = the base amount, below the second limit = the middle amount, otherwise the top amount. */
+export function earningFor(s: Pick<Settings, 'partnerEarningPaise' | 'earnLowUpToPaise' | 'earnMidUpToPaise' | 'earnMidPaise' | 'earnHighPaise'>, itemsPaise: number): number {
+  if (itemsPaise < s.earnLowUpToPaise) return s.partnerEarningPaise;
+  if (itemsPaise < s.earnMidUpToPaise) return s.earnMidPaise;
+  return s.earnHighPaise;
+}
 const LIMITS: Record<keyof Settings, [number, number]> = {
-  deliveryFeePaise: [0, 50_000], freeDeliveryAbovePaise: [0, 1_000_000], platformFeePaise: [0, 20_000], partnerEarningPaise: [0, 50_000], commissionBps: [0, 5000],
+  deliveryFeePaise: [0, 50_000], freeDeliveryAbovePaise: [0, 1_000_000], platformFeePaise: [0, 20_000], partnerEarningPaise: [0, 50_000], earnLowUpToPaise: [1, 1_000_000], earnMidUpToPaise: [1, 1_000_000], earnMidPaise: [0, 50_000], earnHighPaise: [0, 50_000], commissionBps: [0, 5000],
 };
 
 /** Admin-editable platform settings. Environment variables are only the defaults until an admin saves a value. */
@@ -14,7 +21,7 @@ export class SettingsService {
 
   private defaults(): Settings {
     const n = (v: string | undefined, d: number) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : d);
-    return { deliveryFeePaise: n(process.env.DELIVERY_FEE_PAISE, 2500), freeDeliveryAbovePaise: n(process.env.FREE_DELIVERY_ABOVE_PAISE, 29900), platformFeePaise: n(process.env.PLATFORM_FEE_PAISE, 200), partnerEarningPaise: n(process.env.PARTNER_EARNING_PAISE, 3000), commissionBps: null };
+    return { deliveryFeePaise: n(process.env.DELIVERY_FEE_PAISE, 2500), freeDeliveryAbovePaise: n(process.env.FREE_DELIVERY_ABOVE_PAISE, 29900), platformFeePaise: n(process.env.PLATFORM_FEE_PAISE, 200), partnerEarningPaise: n(process.env.PARTNER_EARNING_PAISE, 3000), earnLowUpToPaise: 20_000, earnMidUpToPaise: 50_000, earnMidPaise: 4000, earnHighPaise: 5000, commissionBps: null };
   }
 
   async get(): Promise<Settings> {
@@ -27,6 +34,9 @@ export class SettingsService {
   }
 
   async update(adminId: string, patch: Partial<Record<keyof Settings, number | null>>) {
+    const merged = { ...(await this.get()), ...Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined && x !== null)) } as Settings;
+    if (merged.earnLowUpToPaise >= merged.earnMidUpToPaise) throw new BadRequestException('The first earning limit must be lower than the second limit');
+    if (merged.partnerEarningPaise > merged.earnMidPaise || merged.earnMidPaise > merged.earnHighPaise) throw new BadRequestException('Earnings must not go down as the order value goes up (base \u2264 middle \u2264 top)');
     for (const [k, val] of Object.entries(patch)) {
       if (!(k in LIMITS)) throw new BadRequestException(`Unknown setting ${k}`);
       if (val === null && k === 'commissionBps') { await this.db.query(`DELETE FROM platform_settings WHERE key=$1`, [k]); continue; }

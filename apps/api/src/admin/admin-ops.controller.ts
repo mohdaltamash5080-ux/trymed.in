@@ -8,7 +8,7 @@ import { AdminOpsService } from './admin-ops.service';
 type U = { id: string };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 class SettingsDto {
-  @IsOptional() @IsInt() deliveryFeePaise?: number; @IsOptional() @IsInt() freeDeliveryAbovePaise?: number; @IsOptional() @IsInt() platformFeePaise?: number; @IsOptional() @IsInt() partnerEarningPaise?: number;
+  @IsOptional() @IsInt() deliveryFeePaise?: number; @IsOptional() @IsInt() freeDeliveryAbovePaise?: number; @IsOptional() @IsInt() platformFeePaise?: number; @IsOptional() @IsInt() partnerEarningPaise?: number; @IsOptional() @IsInt() earnLowUpToPaise?: number; @IsOptional() @IsInt() earnMidUpToPaise?: number; @IsOptional() @IsInt() earnMidPaise?: number; @IsOptional() @IsInt() earnHighPaise?: number;
   @IsOptional() @ValidateIf((o) => o.commissionBps !== null) @IsInt() commissionBps?: number | null;
 }
 class CreateSettlementDto { @IsUUID() pharmacyId: string; @Matches(DATE) until: string; }

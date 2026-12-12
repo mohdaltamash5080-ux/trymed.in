@@ -3,7 +3,7 @@ import { randomInt } from 'crypto';
 import { DbService } from '../db/db.service';
 import { decrypt, encrypt } from '../common/crypto';
 import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
-import { SettingsService } from '../settings/settings.service';
+import { earningFor, SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { LiveGateway } from './live.gateway';
 
@@ -14,7 +14,6 @@ const ACTIVE = ['accepted', 'picked_up', 'out_for_delivery'];
 @Injectable()
 export class DeliveryService {
   constructor(private readonly db: DbService, private readonly storage: StorageService, private readonly live: LiveGateway, private readonly settings: SettingsService, private readonly notes: NotificationsService) {}
-  private async earning() { return (await this.settings.get()).partnerEarningPaise; }
 
   // ---------- registration ----------
   async register(userId: string, d: any) {
@@ -79,32 +78,34 @@ export class DeliveryService {
     const p = await this.partner(userId);
     if (!p.is_online) return [];
     if (await this.db.one(`SELECT 1 FROM delivery_assignments WHERE partner_id=$1 AND status = ANY($2)`, [p.id, ACTIVE])) return [];
-    return this.db.query(
+    const st = await this.settings.get();
+    const rows = await this.db.query(
       `SELECT o.id AS "orderId", o.order_number AS "orderNumber", ph.name AS "pharmacyName", ph.locality AS "pharmacyLocality",
               round(ST_Distance(ph.location, dp.last_location))::int AS "toPharmacyM",
               round(ST_Distance(ph.location, o.delivery_location))::int AS "toCustomerM",
-              o.delivery_pincode AS "dropPincode", (o.payment_method='cod') AS "collectCash", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise", $2::int AS "earningPaise"
+              o.delivery_pincode AS "dropPincode", (o.payment_method='cod') AS "collectCash", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise", o.items_total_paise AS "itemsPaise"
          FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp
         WHERE dp.id=$1 AND o.status='ready_for_pickup' AND dp.last_location IS NOT NULL
-          AND ST_DWithin(ph.location, dp.last_location, $3)
+          AND ST_DWithin(ph.location, dp.last_location, $2)
           AND NOT EXISTS (SELECT 1 FROM delivery_assignments a WHERE a.order_id=o.id AND a.status = ANY(ARRAY['accepted','picked_up','out_for_delivery','delivered']))
-        ORDER BY ST_Distance(ph.location, dp.last_location) LIMIT 20`, [p.id, await this.earning(), JOB_RADIUS_M]);
+        ORDER BY ST_Distance(ph.location, dp.last_location) LIMIT 20`, [p.id, JOB_RADIUS_M]);
+    return rows.map(({ itemsPaise, ...r }: any) => ({ ...r, earningPaise: earningFor(st, itemsPaise) }));
   }
 
   /** First partner to accept wins; the unique partial index makes a double-accept impossible even under concurrency. */
   async accept(userId: string, orderId: string) {
     const p = await this.partner(userId);
     if (!p.is_online) throw new BadRequestException('Go online to accept deliveries');
-    const earning = await this.earning();
+    const st = await this.settings.get();
     const res = await this.db.tx(async (c) => {
       if ((await c.query(`SELECT 1 FROM delivery_assignments WHERE partner_id=$1 AND status = ANY($2)`, [p.id, ACTIVE])).rowCount) throw new BadRequestException('You already have an active delivery');
-      const o = (await c.query(`SELECT o.id, o.status, ST_DWithin(ph.location, dp.last_location, $3) AS near FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp WHERE o.id=$1 AND dp.id=$2 FOR UPDATE OF o`, [orderId, p.id, JOB_RADIUS_M])).rows[0];
+      const o = (await c.query(`SELECT o.id, o.status, o.items_total_paise AS "itemsPaise", ST_DWithin(ph.location, dp.last_location, $3) AS near FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp WHERE o.id=$1 AND dp.id=$2 FOR UPDATE OF o`, [orderId, p.id, JOB_RADIUS_M])).rows[0];
       if (!o) throw new NotFoundException();
       if (o.status !== 'ready_for_pickup') throw new ConflictException('This delivery is no longer available');
       if (!o.near) throw new BadRequestException('This pharmacy is too far from your location');
       try {
         await c.query('SAVEPOINT a');
-        await c.query(`INSERT INTO delivery_assignments (order_id, partner_id, earning_paise) VALUES ($1,$2,$3)`, [orderId, p.id, earning]);
+        await c.query(`INSERT INTO delivery_assignments (order_id, partner_id, earning_paise) VALUES ($1,$2,$3)`, [orderId, p.id, earningFor(st, o.itemsPaise)]);
       } catch (e: any) { if (e.code === '23505') throw new ConflictException('Another partner just accepted this delivery'); throw e; }
       const otp = String(randomInt(0, 10000)).padStart(4, '0');
       await c.query(`UPDATE orders SET status='delivery_assigned', delivery_otp_enc=$2, delivery_otp_attempts=0 WHERE id=$1`, [orderId, encrypt(otp)]);

@@ -98,7 +98,7 @@ function Dashboard({ me, reload }: { me: any; reload: () => void }) {
             <Button title="Accept delivery" busy={busy} onPress={() => run(() => api(`/delivery/jobs/${j.orderId}/accept`, { body: {} }))} /></Card>))}
         <Body muted>Order contents are not shown to delivery partners.</Body></>)}
       {cash && cash.collectedPaise > 0 && <Card><H2>Cash to hand over</H2><Body>Collected on COD orders: <Body bold>{rupees(cash.collectedPaise)}</Body> · handed over: <Body bold>{rupees(cash.depositedPaise)}</Body></Body><Body>Still to hand over: <Body bold>{rupees(cash.outstandingPaise)}</Body></Body><Body muted>Hand cash over as instructed by TRYMED. Finance records each hand-over.</Body></Card>}
-      {earn && <Card><H2>Earnings</H2><Body>Today: <Body bold>{rupees(earn.today.paise)}</Body> ({earn.today.trips} deliveries)</Body><Body>Last 7 days: <Body bold>{rupees(earn.week.paise)}</Body> ({earn.week.trips})</Body><Body muted>Per-delivery earning is a configured flat amount in this version. Payouts are not automated yet.</Body></Card>}
+      {earn && <Card><H2>Earnings</H2><Body>Today: <Body bold>{rupees(earn.today.paise)}</Body> ({earn.today.trips} deliveries)</Body><Body>Last 7 days: <Body bold>{rupees(earn.week.paise)}</Body> ({earn.week.trips})</Body><Body muted>Your earning for a delivery depends on the value of the order: bigger orders pay more. Payouts are not automated yet.</Body></Card>}
     </Screen>
   );
 }

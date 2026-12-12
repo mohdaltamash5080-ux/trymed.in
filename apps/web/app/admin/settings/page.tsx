@@ -5,7 +5,9 @@ import { useRequireAuth } from '@/lib/useRequireAuth';
 
 const FIELDS: [string, string, string][] = [
   ['deliveryFeePaise', 'Delivery fee (paise)', 'Charged on orders below the free-delivery threshold.'], ['freeDeliveryAbovePaise', 'Free delivery above (paise)', 'Items total at or above this has no delivery fee.'],
-  ['platformFeePaise', 'Platform fee (paise)', 'Flat fee on every order.'], ['partnerEarningPaise', 'Delivery partner earning per delivery (paise)', 'Flat amount shown to partners.'],
+  ['platformFeePaise', 'Platform fee (paise)', 'Flat fee on every order.'], ['partnerEarningPaise', 'Partner earning: small orders (paise)', 'Paid for orders whose medicines total is below the first limit.'],
+  ['earnLowUpToPaise', 'First limit: small orders below (paise)', 'Medicines total, for example 20000 = \u20b9200.'], ['earnMidPaise', 'Partner earning: medium orders (paise)', 'Paid for orders from the first limit up to the second limit.'],
+  ['earnMidUpToPaise', 'Second limit: medium orders below (paise)', 'Medicines total, for example 50000 = \u20b9500.'], ['earnHighPaise', 'Partner earning: large orders (paise)', 'Paid for orders at or above the second limit.'],
   ['commissionBps', 'Commission on items value (basis points)', '1000 = 10%. Leave empty until the commercial terms are agreed; settlements cannot be created without it.'],
 ];
 
