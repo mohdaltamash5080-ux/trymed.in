@@ -19,7 +19,7 @@ Hyperlocal pharmacy marketplace for India. **Status: all 8 phases built (demonst
   - *Pages:* `/prescriptions`, `/prescriptions/new`, `/prescriptions/[id]`, `/callback`, `/cart`, `/checkout`, `/orders`, `/orders/[id]`, `/partner/prescriptions`, `/partner/orders`, `/partner/callbacks`.
 
 - **Payments, delivery and tracking (Phase 5):**
-  - *Online payment:* orders start as "waiting for payment" with stock held for 15 minutes; unpaid orders expire and release stock. The pharmacy sees an online order only after payment. Razorpay is supported (order creation, HMAC checkout-signature verification, signed and de-duplicated webhooks, amount check). Without Razorpay keys a clearly labelled **demo gateway** is used (refused in production). Retry after failure works. A payment that arrives after an order was cancelled is refunded automatically.
+  - *Online payment:* orders start as "waiting for payment" with stock held for 15 minutes; unpaid orders expire and release stock. The pharmacy sees an online order only after payment. Cashfree is supported (order creation, server-side payment confirmation with Cashfree, signed and de-duplicated webhooks, amount check). Without Cashfree keys a clearly labelled **demo gateway** is used (refused in production). Retry after failure works. A payment that arrives after an order was cancelled is refunded automatically.
   - *Refunds:* cancelling or rejecting a paid order creates exactly one refund and shows "refund initiated" then "refunded". Admins list and process refunds (`/admin/refunds`). Orders can be refunded by admin for failed deliveries.
   - *Invoice:* `/orders/:id/invoice` is an order summary after the pharmacy confirms. It shows no tax breakup (see gaps).
   - *Delivery partners:* application with documents, admin approval (identity and licence required), online/offline with location. Partners see a nearby job pool (within 5 km of the pharmacy), first to accept wins (enforced by a unique index; concurrent accepts tested). They never see medicine names, prescriptions or customer name beyond first name. Pickup, start, 4-digit delivery code (encrypted, shown only to the customer, 5 attempts), failed-delivery report, release before pickup, earnings.
@@ -49,7 +49,7 @@ Hyperlocal pharmacy marketplace for India. **Status: all 8 phases built (demonst
 - Admin accounts are all-powerful; there are no finer admin roles (finance, support, verifier).
 
 ## Known gaps in Phase 5
-- **Razorpay calls are written to the documented API but have not been run against the live service** (no credentials here). Signature and webhook verification are tested. Test with Razorpay test keys before launch and set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+- **Cashfree calls are written to the documented API but have not been run against the live service** (no credentials here). Signature and webhook verification are tested against a fake server. Test with Cashfree sandbox keys before launch and set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
 - No GST/tax breakup on the invoice: it needs the pharmacy's tax configuration. The pharmacy's own tax invoice is the legal document.
 - Refund completion in live mode relies on the `refund.processed` webhook. Settlements and payouts to pharmacies and partners are not built; partner earnings are a flat `PARTNER_EARNING_PAISE` (default 3000).
 - Customer–partner phone masking is not built. Cold-chain delivery is unsupported. Delivery failure refunds are an admin action. The partner app is a mobile web page, not a native app.
@@ -82,7 +82,7 @@ Hyperlocal pharmacy marketplace for India. **Status: all 8 phases built (demonst
 - **COD cash reconciliation** (`/admin/cod`, finance): per delivery partner, cash collected on delivered COD orders vs hand-overs recorded by finance, with a reference. Deposits cannot exceed the outstanding balance. Partners see what they still owe in the web and mobile apps. Cash itself moves outside the system.
 
 ## Not built yet (clearly labelled in the UI)
-Street map picker, Google sign-in, SMS sending, product photography, policy text, payout automation, tax breakup on invoices, live Razorpay in the mobile app, push without an EAS project id. MFA is optional (not mandatory) for pharmacy and delivery accounts. Footer links to unbuilt areas open an honest "coming soon" page.
+Street map picker, Google sign-in, SMS sending, product photography, policy text, payout automation, tax breakup on invoices, live Cashfree in the mobile app, push without an EAS project id. MFA is optional (not mandatory) for pharmacy and delivery accounts. Footer links to unbuilt areas open an honest "coming soon" page.
 
 ## Run locally
 Requires Node 22, PostgreSQL 14+ with PostGIS.
@@ -101,7 +101,7 @@ Tests: `cd apps/api && npx jest --runInBand` (e2e tests need the seeded database
 `OTP_DEMO_MODE=true` returns the OTP in the API response because no SMS provider is connected. It is ignored when `NODE_ENV=production`. In production, set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` (see DEPLOYMENT.md, "Mobile OTP by SMS").
 
 ## Credentials needed later
-Maps (Mapbox/Google), Razorpay, FCM, SMS provider, object storage, Google client ID. See `docs/ARCHITECTURE.md`.
+Maps (Mapbox/Google), Cashfree, FCM, SMS provider, object storage, Google client ID. See `docs/ARCHITECTURE.md`.
 
 ## Notes
 - Demo pharmacies are open during their listed hours (IST); outside them the site correctly shows "currently closed".

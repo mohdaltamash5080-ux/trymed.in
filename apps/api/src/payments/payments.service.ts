@@ -13,11 +13,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { this.timer = setInterval(() => this.expireUnpaid().catch(() => {}), 60_000); this.timer.unref(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
-  config() { return { mode: this.gateway.mode, demo: this.gateway.mode === 'demo', available: this.gateway.available, keyId: this.gateway.mode === 'razorpay' ? process.env.RAZORPAY_KEY_ID : null }; }
+  config() { return { mode: this.gateway.mode, demo: this.gateway.mode === 'demo', available: this.gateway.available, env: this.gateway.env }; }
 
-  /** Creates the provider order and a payments row. Called after the order transaction has committed. */
-  async startPayment(orderId: string, amountPaise: number, receipt: string): Promise<GatewayOrder & { amountPaise: number }> {
-    const g = await this.gateway.createOrder(amountPaise, receipt);
+  /** Creates the provider order and a payments row. Called after the order transaction has committed.
+   *  Cashfree needs the customer's mobile: the account's own, or one typed on the payment page (`phone`). Without one, throws PHONE_REQUIRED. */
+  async startPayment(orderId: string, amountPaise: number, receipt: string, phone?: string): Promise<GatewayOrder & { amountPaise: number }> {
+    const u = await this.db.one<any>(`SELECT u.id, u.mobile FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1`, [orderId]);
+    const digits = (phone ?? u?.mobile ?? '').replace(/\D/g, '').slice(-10);
+    const origin = (process.env.WEB_ORIGIN || 'http://localhost:3000').replace(/\/+$/, '');
+    const g = await this.gateway.createOrder(amountPaise, receipt, { id: u?.id ?? orderId, phone: digits }, `${origin}/orders/${orderId}/pay?cf=1`);
     await this.db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise) VALUES ($1,$2,$3,$4)`, [orderId, g.provider, g.providerOrderId, amountPaise]);
     return { ...g, amountPaise };
   }
@@ -74,11 +78,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return o;
   }
 
-  /** Razorpay checkout callback: only a correctly signed response marks an order paid. */
-  async verify(userId: string, orderId: string, providerOrderId: string, paymentId: string, signature: string) {
+  /** Called when the customer comes back from Cashfree. We ask Cashfree directly what happened; the browser's word is never trusted. */
+  async verify(userId: string, orderId: string): Promise<{ status: 'paid' | 'pending' | 'failed' }> {
     await this.ownOrder(userId, orderId);
-    if (!this.gateway.verifyPayment(providerOrderId, paymentId, signature)) throw new BadRequestException('Payment could not be verified');
-    return this.markPaid(orderId, providerOrderId, paymentId, 'razorpay');
+    const p = await this.db.one<any>(`SELECT * FROM payments WHERE order_id=$1 AND provider='cashfree' ORDER BY created_at DESC LIMIT 1`, [orderId]);
+    if (!p) throw new BadRequestException('No payment was started for this order');
+    if (p.status === 'paid') return { status: 'paid' };
+    const list = await this.gateway.fetchPayments(p.provider_order_id);
+    const ok = list.find((x) => x.status === 'SUCCESS');
+    if (ok) { await this.markPaid(orderId, p.provider_order_id, ok.cfPaymentId, ok.method, ok.amountPaise); return { status: 'paid' }; }
+    return { status: list.length > 0 && list.every((x) => x.status === 'FAILED') ? 'failed' : 'pending' };
   }
 
   /** DEMO gateway only (never in production). Lets testers pass or fail a payment without a payment provider. */
@@ -91,28 +100,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return this.markPaid(orderId, p.provider_order_id, `demo_pay_${p.id.slice(0, 8)}`, 'demo', undefined);
   }
 
-  async retry(userId: string, orderId: string) {
+  async retry(userId: string, orderId: string, phone?: string) {
     const o = await this.ownOrder(userId, orderId);
     if (o.status !== 'awaiting_payment' || new Date(o.payment_expires_at) < new Date()) throw new BadRequestException('This order can no longer be paid. Place a new order.');
     await this.db.query(`UPDATE payments SET status='failed', failure_reason='superseded' WHERE order_id=$1 AND status='created'`, [orderId]);
-    return this.startPayment(orderId, o.total_paise, o.order_number);
+    return this.startPayment(orderId, o.total_paise, o.order_number, phone);
   }
 
-  async webhook(raw: Buffer | string, signature: string, eventId: string) {
-    if (!this.gateway.verifyWebhook(raw, signature)) throw new ForbiddenException('Invalid signature');
+  /** Cashfree webhooks: signed with the client secret. Payment success marks the order paid (idempotent); refund status finishes refunds. */
+  async webhook(raw: Buffer | string, signature: string, timestamp: string) {
+    if (!this.gateway.verifyWebhook(raw, signature, timestamp)) throw new ForbiddenException('Invalid signature');
     const body = JSON.parse(raw.toString());
-    if (eventId) { const ins = await this.db.query(`INSERT INTO processed_webhooks (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id`, [eventId]); if (!ins.length) return { ok: true, duplicate: true }; }
-    const pay = body.payload?.payment?.entity;
-    if (body.event === 'payment.captured' && pay) {
-      const p = await this.db.one<any>(`SELECT order_id FROM payments WHERE provider='razorpay' AND provider_order_id=$1`, [pay.order_id]);
-      if (p) await this.markPaid(p.order_id, pay.order_id, pay.id, pay.method ?? null, pay.amount);
-    } else if (body.event === 'payment.failed' && pay) {
-      const p = await this.db.one<any>(`SELECT order_id FROM payments WHERE provider='razorpay' AND provider_order_id=$1`, [pay.order_id]);
-      if (p) await this.markFailed(p.order_id, pay.order_id, pay.error_description ?? 'failed');
-    } else if (body.event === 'refund.processed') {
-      const rf = body.payload?.refund?.entity;
-      if (rf) await this.finishRefund(rf.id);
+    const pay = body.data?.payment, ord = body.data?.order, rf = body.data?.refund;
+    // One event is recorded once, so duplicate deliveries do nothing.
+    const eventId = `cf:${body.type}:${pay?.cf_payment_id ?? rf?.cf_refund_id ?? ord?.order_id}:${pay?.payment_status ?? rf?.refund_status ?? ''}`;
+    const ins = await this.db.query(`INSERT INTO processed_webhooks (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id`, [eventId]);
+    if (!ins.length) return { ok: true, duplicate: true };
+    if (body.type === 'PAYMENT_SUCCESS_WEBHOOK' && pay?.payment_status === 'SUCCESS' && ord?.order_id) {
+      const p = await this.db.one<any>(`SELECT order_id FROM payments WHERE provider='cashfree' AND provider_order_id=$1`, [ord.order_id]);
+      if (p) await this.markPaid(p.order_id, ord.order_id, String(pay.cf_payment_id), pay.payment_group ?? null, Math.round(Number(pay.payment_amount) * 100));
+    } else if (body.type === 'REFUND_STATUS_WEBHOOK' && rf?.refund_id) {
+      if (rf.refund_status === 'SUCCESS') await this.finishRefund(rf.refund_id);
+      else if (rf.refund_status === 'CANCELLED') this.log.error(`Cashfree cancelled refund ${rf.refund_id}. An admin should look into it.`);
     }
+    // Failed attempts are not recorded: the customer can try again on the same Cashfree order, and unpaid orders expire on their own.
     return { ok: true };
   }
 
@@ -128,11 +139,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return ins.rows[0].id;
   }
 
-  /** Outside any transaction: asks the provider to refund. In demo mode an admin finishes it; with Razorpay the webhook does. */
+  /** Outside any transaction: asks the provider to refund. In demo mode an admin finishes it; with Cashfree the refund webhook does. */
   async dispatchRefund(refundId: string) {
-    const r = await this.db.one<any>(`SELECT r.*, p.provider_payment_id, p.provider, o.order_number FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=r.order_id WHERE r.id=$1`, [refundId]);
+    const r = await this.db.one<any>(`SELECT r.*, p.provider_order_id, p.provider, o.order_number FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=r.order_id WHERE r.id=$1`, [refundId]);
     if (!r || r.provider_refund_id || r.provider === 'demo') return;
-    try { const g = await this.gateway.refund(r.provider_payment_id, r.amount_paise, r.order_number); await this.db.query(`UPDATE refunds SET provider_refund_id=$2 WHERE id=$1`, [refundId, g.providerRefundId]); }
+    try {
+      const g = await this.gateway.refund(r.provider_order_id, `rf_${refundId}`, r.amount_paise, `Refund for order ${r.order_number}`);
+      await this.db.query(`UPDATE refunds SET provider_refund_id=$2 WHERE id=$1`, [refundId, g.providerRefundId]);
+      if (g.success) await this.finishRefund(g.providerRefundId);
+    }
     catch (e: any) { this.log.error(`Refund dispatch failed for ${refundId}: ${e.message}. An admin can retry it.`); }
   }
 

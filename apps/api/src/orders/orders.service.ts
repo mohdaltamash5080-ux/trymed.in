@@ -110,7 +110,11 @@ export class OrdersService {
     });
     if (!online) return res;
     try { return { ...res, payment: await this.payments.startPayment(res.id, res.totalPaise, res.orderNumber) }; }
-    catch (e) { await this.payments.expireNow(res.id); throw e; }
+    catch (e: any) {
+      // No mobile number on the account yet: the payment page asks for one and starts the payment. The order keeps its 15-minute hold.
+      if (e?.response?.code === 'PHONE_REQUIRED') return res;
+      await this.payments.expireNow(res.id); throw e;
+    }
   }
 
   list(userId: string) {

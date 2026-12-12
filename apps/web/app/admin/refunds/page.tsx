@@ -13,7 +13,7 @@ export default function AdminRefunds() {
   return (
     <div className="space-y-3"><h1 className="text-lg font-bold">Refunds</h1>{err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {rows.length === 0 ? <p className="card p-4 text-sm text-muted">No refunds.</p> : <ul className="space-y-2">{rows.map((r) => (
-        <li key={r.id} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span><b>{r.orderNumber}</b> · {rupees(r.amountPaise)} · {r.status}<br /><span className="text-muted">{r.reason} · {dateTime(r.createdAt)} · {r.provider === 'demo' ? 'demo gateway' : 'Razorpay'}</span></span>
+        <li key={r.id} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span><b>{r.orderNumber}</b> · {rupees(r.amountPaise)} · {r.status}<br /><span className="text-muted">{r.reason} · {dateTime(r.createdAt)} · {r.provider === 'demo' ? 'demo gateway' : 'Cashfree'}</span></span>
           {r.status === 'initiated' && <button className="btn-outline !h-9" onClick={() => go(r.id)}>{r.provider === 'demo' ? 'Mark processed' : 'Retry with provider'}</button>}</li>))}</ul>}</div>
   );
 }

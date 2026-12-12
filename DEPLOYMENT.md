@@ -12,12 +12,12 @@ This is a checklist for a first staging/production setup. Nothing here has been 
 ## Steps
 1. Create the database and apply migrations in order: `db/migrations/001` through `011` (`psql -f` each). Do **not** load `db/seeds` (fictional demo data) or run `seed-demo-accounts.js` (it refuses in production).
 2. Generate secrets: `openssl rand -hex 32` for `DATA_ENCRYPTION_KEY`; long random values for `JWT_ACCESS_SECRET`. Store them in a secrets manager, not in the repo. Back up the encryption key separately: losing it makes encrypted bank and MFA data unrecoverable.
-3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, the SMS settings (see "Mobile OTP by SMS" below), `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
+3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, the SMS settings (see "Mobile OTP by SMS" below), `STORAGE_DIR`, and `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` and `CASHFREE_ENV` (`sandbox` for test money, `production` for real money) for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
 4. Mobile OTP is sent by `auth/sms.service.ts` (Fast2SMS or an Android phone; see below). Without the two SMS values, mobile OTP stays off and email sign-in still works.
 5. Terminate TLS in front of both services and set HSTS. Restrict the database to the API's network.
 6. Create the first super-admin directly in the database, enrol MFA at first login, then create other staff from `/admin/staff`.
-7. Configure the Razorpay webhook to `POST /payments/webhook`.
-8. Mobile: set `EXPO_PUBLIC_API_URL` to the public API, add an EAS project id for push, and build with EAS. Live Razorpay in the app needs the native SDK and a development build.
+7. In the Cashfree dashboard (Developers → Webhooks) add the endpoint `https://<your-api>/payments/webhook` for payment and refund events. Payments are confirmed with Cashfree directly even without it; the webhook covers customers who close the page early and finishes refunds.
+8. Mobile: set `EXPO_PUBLIC_API_URL` to the public API, add an EAS project id for push, and build with EAS. Live Cashfree in the app needs the native SDK and a development build.
 9. Settings (`/admin/settings`): set the commission rate before creating settlements.
 
 ## Operations you still need to build or decide
@@ -42,7 +42,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -e ADMIN
 Then open `https://your-domain`, sign in as that admin, and set up your authenticator app (mandatory for admins).
 
 What this setup does and does not give you:
-- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until an SMS sender is configured. Cash on delivery works; online payment needs the three Razorpay values.
+- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until an SMS sender is configured. Cash on delivery works; online payment needs the Cashfree keys.
 - **No demo logins.** The shared demo password must never exist on a public site. To see the pharmacy side: register a pharmacy through the site, then approve it from the admin dashboard. The seeded demo pharmacies have no owner accounts.
 - If you load the demo catalogue on a public domain, anyone can browse it (it is labelled fictional). To keep a preview private, enable the `basic_auth` line in `deploy/Caddyfile` and set `PREVIEW_PASSWORD_HASH`.
 - `TRUST_PROXY_HOPS=1` (already in the compose file) makes the API use the real visitor IP, which Caddy sets. Without it every visitor shares one rate-limit bucket; with too high a value, visitors could spoof their IP. Keep it equal to the number of proxies in front of the API.
@@ -60,7 +60,7 @@ Nothing in this section has been run against real Vercel or Render accounts (thi
 2. Fill in the values the Blueprint asks for:
    - `WEB_ORIGIN`: your final site address, for example `https://trymed.in` (must be https).
    - `DATA_ENCRYPTION_KEY`: run `openssl rand -hex 32`. **Back it up somewhere safe.** Without it stored documents cannot be read.
-   - Razorpay and SMS values can stay empty for now. The API starts with a warning, online payment is hidden and OTP login is off.
+   - Cashfree and SMS values can stay empty for now. The API starts with a warning, online payment is hidden and OTP login is off.
 3. On first start the API applies all migrations itself (`RUN_MIGRATIONS=1`). The database needs the `postgis`, `pg_trgm`, `pgcrypto` and `citext` extensions. If migration 001 fails on `postgis`, check Render's current docs for PostGIS support on your database plan, or use a database host that has it.
 4. Open `https://<your-api>.onrender.com/health`. It should return `{"status":"ok"}`.
 5. Create the first admin from the Render **Shell** tab of the API service: `ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='<12+ characters>' node scripts/create-admin.js`. Sign in at `/login` and set up two-step sign-in, which is compulsory for admins.

@@ -22,7 +22,7 @@ Verified here: `tsc --noEmit` is clean; `expo export` bundles for web and Androi
 
 ## Known limits
 
-- Payments: cash on delivery and the labelled demo gateway only. Live Razorpay needs a development build with the native SDK; it is not wired here.
+- Payments: cash on delivery and the labelled demo gateway only. Live Cashfree needs a development build with the native SDK; it is not wired here.
 - Push notifications need an EAS project id (`extra.eas.projectId` in `app.json`) and a physical device. Without it the in-app Notifications list still works.
 - Prescription upload takes photos only (camera or gallery). PDFs and family-member profiles are managed on the website.
 - Delivery partner location is shared only while the app is open (no background tracking).

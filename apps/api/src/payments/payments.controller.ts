@@ -6,7 +6,8 @@ import { AuthGuard, CurrentUser, AdminRoles, Roles } from '../auth/auth.guard';
 import { DbService } from '../db/db.service';
 import { PaymentsService } from './payments.service';
 
-class VerifyDto { @IsUUID() orderId: string; @IsString() @MaxLength(100) razorpayOrderId: string; @IsString() @MaxLength(100) razorpayPaymentId: string; @IsString() @MaxLength(200) signature: string; }
+class VerifyDto { @IsUUID() orderId: string; }
+class RetryDto { @IsOptional() @IsString() @MaxLength(20) phone?: string; }
 class DemoDto { @IsUUID() orderId: string; @IsIn(['success', 'failure']) outcome: 'success' | 'failure'; }
 class RefundDto { @IsString() @MaxLength(300) reason: string; }
 type U = { id: string };
@@ -17,15 +18,15 @@ export class PaymentsController {
 
   @Get('config') @UseGuards(AuthGuard) config() { return this.svc.config(); }
   @Post('verify') @HttpCode(200) @UseGuards(AuthGuard) @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  verify(@CurrentUser() u: U, @Body() d: VerifyDto) { return this.svc.verify(u.id, d.orderId, d.razorpayOrderId, d.razorpayPaymentId, d.signature); }
+  verify(@CurrentUser() u: U, @Body() d: VerifyDto) { return this.svc.verify(u.id, d.orderId); }
   @Post('demo/complete') @HttpCode(200) @UseGuards(AuthGuard) demo(@CurrentUser() u: U, @Body() d: DemoDto) { return this.svc.demoComplete(u.id, d.orderId, d.outcome); }
-  @Post('orders/:id/retry') @UseGuards(AuthGuard) retry(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.retry(u.id, id); }
+  @Post('orders/:id/retry') @UseGuards(AuthGuard) retry(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: RetryDto) { return this.svc.retry(u.id, id, d?.phone); }
 
-  /** Called by Razorpay; authenticated only by the HMAC signature of the raw body. */
+  /** Called by Cashfree; authenticated only by the HMAC signature over timestamp + raw body. */
   @Post('webhook') @HttpCode(200)
-  hook(@Req() req: RawBodyRequest<Request>, @Headers('x-razorpay-signature') sig: string, @Headers('x-razorpay-event-id') eventId: string) {
+  hook(@Req() req: RawBodyRequest<Request>, @Headers('x-webhook-signature') sig: string, @Headers('x-webhook-timestamp') ts: string) {
     if (!req.rawBody) throw new ForbiddenException();
-    return this.svc.webhook(req.rawBody, sig, eventId);
+    return this.svc.webhook(req.rawBody, sig, ts);
   }
 }
 

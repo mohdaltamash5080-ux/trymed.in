@@ -14,8 +14,9 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   for (const k of ['PORT', 'DELIVERY_FEE_PAISE', 'FREE_DELIVERY_ABOVE_PAISE', 'PLATFORM_FEE_PAISE', 'PARTNER_EARNING_PAISE']) {
     if (env[k] !== undefined && env[k] !== '' && !/^\d+$/.test(env[k]!)) p.push(`${k} must be a non-negative integer.`);
   }
-  const rz = [env.RAZORPAY_KEY_ID, env.RAZORPAY_KEY_SECRET, env.RAZORPAY_WEBHOOK_SECRET].filter(Boolean).length;
-  if (rz > 0 && rz < 3) p.push('Razorpay is partly configured: set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET together.');
+  const cf = [env.CASHFREE_APP_ID, env.CASHFREE_SECRET_KEY].filter(Boolean).length;
+  if (cf === 1) p.push('Cashfree is partly configured: set CASHFREE_APP_ID and CASHFREE_SECRET_KEY together.');
+  if (env.CASHFREE_ENV && !['sandbox', 'production'].includes(env.CASHFREE_ENV)) p.push('CASHFREE_ENV must be "sandbox" or "production".');
 
   if (prod) {
     if (env.OTP_DEMO_MODE === 'true') p.push('OTP_DEMO_MODE must not be true in production (it returns login codes in the API response).');
@@ -27,14 +28,15 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
     if (!quick && fast > 0 && fast < 3) p.push('Fast2SMS is partly configured: set FAST2SMS_API_KEY, FAST2SMS_SENDER_ID and FAST2SMS_TEMPLATE_ID together.');
     if (gate === 1) p.push('SMS gateway is partly configured: set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD together.');
     if (fast === 0 && gate === 0 && !(quick && env.FAST2SMS_API_KEY)) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set the Fast2SMS values (or the android-sms-gateway ones).');
-    if (rz === 0) p.push('Razorpay is not configured: online payments will be unavailable (cash on delivery only). Set the three RAZORPAY_* values to enable them.');
+    if (cf === 0) p.push('Cashfree is not configured: online payments will be unavailable (cash on delivery only). Set CASHFREE_APP_ID and CASHFREE_SECRET_KEY to enable them.');
+    if (cf === 2 && env.CASHFREE_ENV !== 'production') p.push('Cashfree is in sandbox (test money). Set CASHFREE_ENV=production when you go live.');
     if (!env.STORAGE_DIR) p.push('STORAGE_DIR is not set: uploaded documents need a private, persistent directory.');
   }
   return p;
 }
 
 // In production every problem is fatal except the ones that only disable an optional feature.
-const OPTIONAL = [/^FAST2SMS_ROUTE=q is the Quick SMS/, /^Razorpay is not configured/, /^SMS gateway is not configured/];
+const OPTIONAL = [/^FAST2SMS_ROUTE=q is the Quick SMS/, /^Cashfree is not configured/, /^Cashfree is in sandbox/, /^SMS gateway is not configured/];
 export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
   const all = envProblems(env);
   const fatal = all.filter((m) => !OPTIONAL.some((r) => r.test(m)));

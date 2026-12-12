@@ -15,7 +15,7 @@
         +--------------------------+---------------------------+
         |                          |                           |
   PostgreSQL + PostGIS          Redis                 Object storage*, FCM*,
-  (system of record,        (OTP rate limits,         Razorpay*, SMS/OTP*,
+  (system of record,        (OTP rate limits,         Cashfree*, SMS/OTP*,
    geospatial queries)       cache, queues)           Maps*
 ```
 `*` = later phases / external credentials.
@@ -83,6 +83,6 @@ Inter font, 6px radius on cards/buttons, Lucide line icons, no gradients, minima
 | SMS/OTP sender (android-sms-gateway) | `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` | 2 (demo mode otherwise) |
 | Google sign-in | `GOOGLE_CLIENT_ID` | 2 (optional) |
 | Maps (Mapbox/Google) | `NEXT_PUBLIC_MAPS_KEY` | 2 (map picker) |
-| Razorpay | `RAZORPAY_KEY_ID/SECRET` | 5 |
+| Cashfree | `CASHFREE_APP_ID/SECRET_KEY/ENV` | 5 |
 | FCM | `FCM_*` | 5/7 |
 | Object storage | `STORAGE_*` | 3/4 |

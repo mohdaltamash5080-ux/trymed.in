@@ -36,6 +36,6 @@ services:
       - { key: FAST2SMS_TEMPLATE_ID, sync: false }
       - { key: SMS_GATEWAY_USER, sync: false }
       - { key: SMS_GATEWAY_PASSWORD, sync: false }
-      - { key: RAZORPAY_KEY_ID, sync: false }
-      - { key: RAZORPAY_KEY_SECRET, sync: false }
-      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
+      - { key: CASHFREE_APP_ID, sync: false }
+      - { key: CASHFREE_SECRET_KEY, sync: false }
+      - { key: CASHFREE_ENV, value: sandbox }

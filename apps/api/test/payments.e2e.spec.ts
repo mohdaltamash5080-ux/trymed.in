@@ -18,7 +18,7 @@ describe('Online payments, refunds, invoices (demo gateway + signature checks)',
   const sign = (secret: string, d: string) => createHmac('sha256', secret).update(d).digest('hex');
 
   beforeAll(async () => {
-    delete process.env.RAZORPAY_KEY_ID; delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.CASHFREE_APP_ID; delete process.env.CASHFREE_SECRET_KEY;
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication({ rawBody: true }); configure(app); await app.init(); db = app.get(DbService); pay = app.get(PaymentsService);
     jamia = (await db.one<any>(`SELECT id FROM pharmacies WHERE name='Demo Pharmacy - Jamia Nagar'`)).id;
@@ -34,7 +34,7 @@ describe('Online payments, refunds, invoices (demo gateway + signature checks)',
     await db.query(`UPDATE stock_adjustments SET actor_user_id = NULL WHERE actor_user_id = ANY($1::uuid[])`, [ids]);
     await db.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids]);
     await db.query(`UPDATE pharmacy_inventory SET reserved_quantity = 0`);
-    delete process.env.RAZORPAY_WEBHOOK_SECRET; delete process.env.RAZORPAY_KEY_ID; delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.CASHFREE_APP_ID; delete process.env.CASHFREE_SECRET_KEY;
     await app.close();
   });
 
@@ -94,44 +94,55 @@ describe('Online payments, refunds, invoices (demo gateway + signature checks)',
     await request(app.getHttpServer()).get(`/orders/${id}/invoice`).expect(401);
   });
 
-  it('verifies Razorpay signatures and rejects forgeries (no network calls)', async () => {
-    process.env.RAZORPAY_KEY_ID = 'rzp_test_x'; process.env.RAZORPAY_KEY_SECRET = 'secret_x';
-    const id = (await order('cod').expect(201)).body.id; // any order owned by the user
+  it('confirms payment only from what Cashfree itself reports (fake server, no real calls)', async () => {
+    process.env.CASHFREE_APP_ID = 'cf_app_x'; process.env.CASHFREE_SECRET_KEY = 'secret_x';
+    const id = (await order('cod').expect(201)).body.id;
     await db.query(`UPDATE orders SET status='awaiting_payment', payment_status='pending', payment_method='online', payment_expires_at=now()+interval '10 minutes' WHERE id=$1`, [id]);
     const o = await db.one<any>(`SELECT total_paise FROM orders WHERE id=$1`, [id]);
-    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise) VALUES ($1,'razorpay','order_T1',$2)`, [id, o.total_paise]);
-    const body = { orderId: id, razorpayOrderId: 'order_T1', razorpayPaymentId: 'pay_T1' };
-    await cust.post('/payments/verify').send({ ...body, signature: 'deadbeef' }).expect(400);
-    expect((await cust.get(`/orders/${id}`)).body.status).toBe('awaiting_payment');
-    await cust.post('/payments/verify').send({ ...body, signature: sign('secret_x', 'order_T1|pay_T1') }).expect(200);
-    expect((await cust.get(`/orders/${id}`)).body).toMatchObject({ status: 'placed', paymentStatus: 'paid' });
-    await cust.post('/payments/verify').send({ ...body, signature: sign('secret_x', 'order_T1|pay_T1') }).expect(200); // idempotent
-    expect((await db.query(`SELECT 1 FROM payments WHERE order_id=$1 AND status='paid'`, [id])).length).toBe(1);
+    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise) VALUES ($1,'cashfree','cf_T1',$2)`, [id, o.total_paise]);
+    let reply: any[] = [];
+    const spy = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(reply), { status: 200 }));
+    try {
+      expect((await cust.post('/payments/verify').send({ orderId: id }).expect(200)).body.status).toBe('pending'); // nothing paid yet
+      reply = [{ cf_payment_id: 1, payment_status: 'FAILED', payment_amount: o.total_paise / 100 }];
+      expect((await cust.post('/payments/verify').send({ orderId: id }).expect(200)).body.status).toBe('failed');
+      expect((await cust.get(`/orders/${id}`)).body.status).toBe('awaiting_payment');
+      reply = [{ cf_payment_id: 2, payment_status: 'SUCCESS', payment_amount: 1 }]; // wrong amount is refused
+      await cust.post('/payments/verify').send({ orderId: id }).expect(400);
+      expect((await cust.get(`/orders/${id}`)).body.status).toBe('awaiting_payment');
+      reply = [{ cf_payment_id: 3, payment_status: 'SUCCESS', payment_amount: o.total_paise / 100, payment_group: 'upi' }];
+      expect((await cust.post('/payments/verify').send({ orderId: id }).expect(200)).body.status).toBe('paid');
+      expect((await cust.get(`/orders/${id}`)).body).toMatchObject({ status: 'placed', paymentStatus: 'paid' });
+      expect((await cust.post('/payments/verify').send({ orderId: id }).expect(200)).body.status).toBe('paid'); // idempotent
+      expect((await db.query(`SELECT 1 FROM payments WHERE order_id=$1 AND status='paid'`, [id])).length).toBe(1);
+    } finally { spy.mockRestore(); }
   });
 
   it('webhook needs a valid signature, applies payment once, refunds late payments', async () => {
-    process.env.RAZORPAY_KEY_ID = 'rzp_test_x'; process.env.RAZORPAY_KEY_SECRET = 'secret_x'; process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_x';
+    process.env.CASHFREE_APP_ID = 'cf_app_x'; process.env.CASHFREE_SECRET_KEY = 'secret_x';
     const id = (await order('cod').expect(201)).body.id;
     await db.query(`UPDATE orders SET status='cancelled', payment_status='failed', payment_method='online' WHERE id=$1`, [id]); // expired earlier
     const o = await db.one<any>(`SELECT total_paise FROM orders WHERE id=$1`, [id]);
-    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise, status) VALUES ($1,'razorpay','order_W1',$2,'failed')`, [id, o.total_paise]);
-    await db.query(`UPDATE payments SET status='created' WHERE order_id=$1`, [id]);
-    const raw = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_W1', order_id: 'order_W1', amount: o.total_paise, method: 'upi' } } } });
-    const send = (sig: string, ev: string) => request(app.getHttpServer()).post('/payments/webhook').set('Content-Type', 'application/json').set('x-razorpay-signature', sig).set('x-razorpay-event-id', ev).send(raw);
-    await send('bad', 'evt_1').expect(403);
-    await send(sign('whsec_x', raw), 'evt_1').expect(200);
+    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise, status) VALUES ($1,'cashfree','cf_W1',$2,'created')`, [id, o.total_paise]);
+    const raw = JSON.stringify({ data: { order: { order_id: 'cf_W1' }, payment: { cf_payment_id: '9001', payment_status: 'SUCCESS', payment_amount: o.total_paise / 100, payment_group: 'upi' } }, type: 'PAYMENT_SUCCESS_WEBHOOK' });
+    const ts = String(Date.now());
+    const cfSig = (secret: string) => createHmac('sha256', secret).update(ts + raw).digest('base64');
+    const send = (sig: string) => request(app.getHttpServer()).post('/payments/webhook').set('Content-Type', 'application/json').set('x-webhook-signature', sig).set('x-webhook-timestamp', ts).send(raw);
+    await send('bad').expect(403);
+    await send(cfSig('other_secret')).expect(403);
+    await send(cfSig('secret_x')).expect(200);
     expect((await cust.get(`/orders/${id}`)).body.status).toBe('refund_initiated'); // late payment on a cancelled order
-    const dup = await send(sign('whsec_x', raw), 'evt_1').expect(200);
+    const dup = await send(cfSig('secret_x')).expect(200);
     expect(dup.body.duplicate).toBe(true);
     expect((await db.query(`SELECT 1 FROM refunds WHERE order_id=$1`, [id])).length).toBe(1);
-    await db.query(`DELETE FROM processed_webhooks WHERE event_id='evt_1'`);
+    await db.query(`DELETE FROM processed_webhooks WHERE event_id LIKE 'cf:%:9001:%'`);
   });
 
   it('rejects amount mismatch and demo endpoints are closed outside demo mode', async () => {
-    process.env.RAZORPAY_KEY_ID = 'rzp_test_x'; process.env.RAZORPAY_KEY_SECRET = 'secret_x';
+    process.env.CASHFREE_APP_ID = 'rzp_test_x'; process.env.CASHFREE_SECRET_KEY = 'secret_x';
     const id = (await order('cod').expect(201)).body.id;
-    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise) VALUES ($1,'razorpay','order_M1',1)`, [id]);
-    await expect(pay.markPaid(id, 'order_M1', 'pay_M1', 'upi', 999)).rejects.toThrow();
+    await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise) VALUES ($1,'cashfree','cf_M1',1)`, [id]);
+    await expect(pay.markPaid(id, 'cf_M1', 'pay_M1', 'upi', 999)).rejects.toThrow();
     await cust.post('/payments/demo/complete').send({ orderId: id, outcome: 'success' }).expect(403);
   });
 });

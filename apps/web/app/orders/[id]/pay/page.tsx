@@ -6,12 +6,12 @@ import { api } from '@/lib/api';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
-declare global { interface Window { Razorpay?: any } }
-const loadRzp = () => new Promise<void>((res, rej) => { if (window.Razorpay) return res(); const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = () => res(); s.onerror = () => rej(new Error('Could not load the payment window')); document.body.appendChild(s); });
+declare global { interface Window { Cashfree?: any } }
+const loadCashfree = () => new Promise<void>((res, rej) => { if (window.Cashfree) return res(); const s = document.createElement('script'); s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'; s.onload = () => res(); s.onerror = () => rej(new Error('Could not load the payment window')); document.body.appendChild(s); });
 
 export default function Pay() {
   const { user } = useRequireAuth(); const { id } = useParams<{ id: string }>(); const router = useRouter();
-  const [o, setO] = useState<any>(null); const [pay, setPay] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [cfg, setCfg] = useState<any>(null); const [left, setLeft] = useState<number | null>(null);
+  const [o, setO] = useState<any>(null); const [pay, setPay] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [cfg, setCfg] = useState<any>(null); const [left, setLeft] = useState<number | null>(null); const [phone, setPhone] = useState(''); const [needPhone, setNeedPhone] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -19,6 +19,8 @@ export default function Pay() {
     api(`/orders/${id}`).then((d) => { setO(d); if (d.status !== 'awaiting_payment') router.replace(`/orders/${id}`); }).catch((e) => setError(e.message));
     api('/payments/config').then(setCfg).catch(() => setCfg({ demo: false }));
     try { const c = sessionStorage.getItem(`pay:${id}`); if (c) setPay(JSON.parse(c)); } catch {}
+    // Coming back from the Cashfree page: ask the server (which asks Cashfree) whether it was paid.
+    if (new URLSearchParams(window.location.search).get('cf')) api('/payments/verify', { method: 'POST', body: JSON.stringify({ orderId: id }) }).then((r) => { if (r.status === 'paid') done(); else setError(r.status === 'failed' ? 'The payment did not go through. You can try again.' : 'We have not received the payment yet. If money was deducted it will be confirmed shortly; you can also try again.'); }).catch(() => {});
   }, [user, id, router]);
   useEffect(() => { if (!o?.paymentExpiresAt) return; const t = setInterval(() => setLeft(Math.max(0, Math.floor((new Date(o.paymentExpiresAt).getTime() - Date.now()) / 1000))), 1000); return () => clearInterval(t); }, [o]);
 
@@ -30,17 +32,20 @@ export default function Pay() {
     try { await ensure(); await api('/payments/demo/complete', { method: 'POST', body: JSON.stringify({ orderId: id, outcome }) }); if (outcome === 'success') done(); else { setPay(null); try { sessionStorage.removeItem(`pay:${id}`); } catch {} setError('The payment failed. You can try again.'); } }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
-  const razor = async () => {
+  const checkout = async () => {
     setBusy(true); setError('');
     try {
-      const p = pay && !started.current ? pay : await api(`/payments/orders/${id}/retry`, { method: 'POST', body: '{}' }); started.current = true; setPay(p);
-      await loadRzp();
-      new window.Razorpay({
-        key: p.keyId, order_id: p.providerOrderId, amount: p.amountPaise, currency: 'INR', name: 'TRYMED', description: `Order ${o.orderNumber}`,
-        handler: async (r: any) => { try { await api('/payments/verify', { method: 'POST', body: JSON.stringify({ orderId: id, razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, signature: r.razorpay_signature }) }); done(); } catch (e: any) { setError(e.message); } },
-        modal: { ondismiss: () => setBusy(false) },
-      }).open();
-    } catch (e: any) { setError(e.message); setBusy(false); }
+      const digits = phone.replace(/\D/g, '').slice(-10);
+      if (needPhone && !/^[6-9]\d{9}$/.test(digits)) throw new Error('Enter a valid 10-digit mobile number');
+      const p = pay?.paymentSessionId && !started.current ? pay : await api(`/payments/orders/${id}/retry`, { method: 'POST', body: JSON.stringify(needPhone ? { phone: digits } : {}) }); started.current = true; setPay(p); setNeedPhone(false);
+      await loadCashfree();
+      const cf = window.Cashfree({ mode: cfg.env === 'production' ? 'production' : 'sandbox' });
+      const r = await cf.checkout({ paymentSessionId: p.paymentSessionId, redirectTarget: '_modal' });
+      if (r?.error) { setError(r.error.message || 'The payment did not go through. You can try again.'); started.current = false; setBusy(false); return; }
+      // Whatever the window says, the server asks Cashfree directly before the order is marked paid.
+      const v = await api('/payments/verify', { method: 'POST', body: JSON.stringify({ orderId: id }) });
+      if (v.status === 'paid') done(); else { setError(v.status === 'failed' ? 'The payment did not go through. You can try again.' : 'We have not received the payment yet. If money was deducted it will be confirmed shortly.'); setBusy(false); }
+    } catch (e: any) { if (/10-digit/.test(e.message ?? '')) setNeedPhone(true); setError(e.message); started.current = false; setBusy(false); }
   };
 
   if (!user || !o || !cfg) return error ? <p role="alert" className="card p-5 text-danger">{error}</p> : <div className="skeleton h-40" />;
@@ -58,7 +63,10 @@ export default function Pay() {
             <p className="text-xs text-muted">No real money moves. This stands in for the payment provider in this test environment.</p>
             <div className="flex gap-2"><button className="btn-primary" disabled={busy} onClick={() => demo('success')}>Simulate successful payment</button><button className="btn-outline" disabled={busy} onClick={() => demo('failure')}>Simulate failure</button></div>
           </div>
-        ) : <button className="btn-primary w-full" disabled={busy || left === 0} onClick={razor}>{busy ? 'Opening payment…' : `Pay ${rupees(o.totalPaise)}`}</button>}
+        ) : <>
+          {needPhone && <label className="block text-sm"><span className="font-semibold">Mobile number</span><span className="block text-xs text-muted">The payment provider needs one to send your payment receipt.</span><input className="input mt-1" inputMode="numeric" autoComplete="tel" placeholder="10-digit mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>}
+          <button className="btn-primary w-full" disabled={busy || left === 0} onClick={checkout}>{busy ? 'Opening payment…' : `Pay ${rupees(o.totalPaise)}`}</button>
+        </>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <p className="flex items-center gap-1.5 text-xs text-muted"><ShieldCheck size={14} /> We never see or store your card or UPI details.</p>
       </section>
