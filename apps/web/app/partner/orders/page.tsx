@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { dateTime, ORDER_STATUS, rupees } from '@/lib/format';
+import { dateTime, ORDER_STATUS } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
 export default function PartnerOrders() {
@@ -25,10 +25,10 @@ export default function PartnerOrders() {
         <li key={o.id} className="card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><b>{o.orderNumber}</b> <span className="text-sm text-muted">· {o.customerFirstName} · PIN {o.deliveryPincode} · {dateTime(o.createdAt)}</span></div><span className="text-sm font-bold text-brand">{ORDER_STATUS[o.status]}</span></div>
           <ul className="mt-2 text-sm">{o.items.map((i: any, n: number) => <li key={n}>{i.name} × {i.quantity}</li>)}</ul>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{rupees(o.totalPaise)} · cash on delivery{o.hasPrescription && <span className="ml-2 rounded bg-brand-mint px-1.5 py-0.5 text-xs font-semibold text-brand">Verified prescription</span>}</span>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{o.hasPrescription && <span className="rounded bg-brand-mint px-1.5 py-0.5 text-xs font-semibold text-brand">Verified prescription</span>}</span>
             <span className="flex gap-2">{(NEXT[o.status] ?? []).map(([a, l]) => <button key={a} className="btn-primary !h-9" onClick={() => act(o.id, a)}>{l}</button>)}{o.status === 'placed' && <button className="btn-outline !h-9 !border-danger !text-danger" onClick={() => act(o.id, 'reject')}>Reject</button>}</span></div>
         </li>))}</ul>
-      <p className="mt-3 text-xs text-muted">Customer addresses and phone numbers are not shown here. Delivery partners collect orders in the delivery release.</p>
+      <p className="mt-3 text-xs text-muted">Customer addresses and phone numbers are not shown here. A delivery partner collects each order for delivery.</p>
     </div>
   );
 }
