@@ -1,0 +1,42 @@
+# Single-server deployment: Postgres/PostGIS, API, website, and Caddy for HTTPS.
+# Run from the repository root:  docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment: { POSTGRES_USER: trymed, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: trymed }
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U trymed"], interval: 5s, retries: 10 }
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile.api }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: "postgres://trymed:${DB_PASSWORD}@db:5432/trymed"
+      WEB_ORIGIN: "https://${DOMAIN}"
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET}"
+      DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY}"
+      STORAGE_DIR: /data/private
+      SMS_PROVIDER_KEY: "${SMS_PROVIDER_KEY:-}"
+      RAZORPAY_KEY_ID: "${RAZORPAY_KEY_ID:-}"
+      RAZORPAY_KEY_SECRET: "${RAZORPAY_KEY_SECRET:-}"
+      RAZORPAY_WEBHOOK_SECRET: "${RAZORPAY_WEBHOOK_SECRET:-}"
+      TRUST_PROXY_HOPS: 1
+    volumes: [private:/data/private]
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args: { API_URL: "http://api:4000", NEXT_PUBLIC_WS_URL: "https://${DOMAIN}" }
+    restart: unless-stopped
+    depends_on: [api]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}", PREVIEW_PASSWORD_HASH: "${PREVIEW_PASSWORD_HASH:-}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data", "caddyconfig:/config"]
+    depends_on: [web, api]
+volumes: { dbdata: {}, private: {}, caddydata: {}, caddyconfig: {} }

@@ -1,0 +1,33 @@
+import Link from 'next/link';
+import { Clock, ShieldCheck, Store, UserCheck } from 'lucide-react';
+import { Pharmacy } from '@/lib/api';
+import { distance } from '@/lib/format';
+
+export function PharmacyCard({ p }: { p: Pharmacy }) {
+  return (
+    <div className="card flex gap-3 p-3">
+      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded bg-brand-mint text-brand" aria-label="Store photo not provided yet">
+        <Store size={30} strokeWidth={1.5} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="truncate text-sm font-semibold">{p.name}</h3>
+          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${p.openNow ? 'bg-brand-mint text-brand' : 'bg-black/5 text-muted'}`}>{p.openNow ? 'Open' : 'Closed'}</span>
+        </div>
+        <p className="mt-0.5 text-xs text-muted">{p.locality} · {distance(p.distanceMeters)}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+          <span className="font-bold text-accent-text">{p.estimatedDeliveryMinutes} min est.</span>
+          <span className="flex items-center gap-1 text-muted"><Clock size={12} />{p.opensAt}–{p.closesAt}</span>
+          {p.pharmacistAvailable && <span className="flex items-center gap-1 text-muted"><UserCheck size={12} />Pharmacist on duty</span>}
+        </p>
+        <div className="mt-2 flex items-center justify-between">
+          <span className="flex items-center gap-1 text-[11px] text-muted">
+            {p.isDemo ? 'Demonstration store · not a real business' : <><ShieldCheck size={12} className="text-brand" />Verified</>}
+            {p.rating === null && !p.isDemo ? ' · No ratings yet' : ''}
+          </span>
+          <Link href={`/search?pharmacy=${p.id}`} className="btn-outline !h-8 !px-3 text-xs">View Store</Link>
+        </div>
+      </div>
+    </div>
+  );
+}

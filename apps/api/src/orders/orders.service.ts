@@ -1,0 +1,228 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { PoolClient } from 'pg';
+import { DbService } from '../db/db.service';
+import { CheckoutDto } from './dto';
+import { computeFees } from './fees';
+import { SettingsService } from '../settings/settings.service';
+import { PaymentsService } from '../payments/payments.service';
+import { releaseStock } from './stock';
+
+interface Line { inventoryId: string; medicineId: string; name: string; qty: number; price: number; mrp: number; rx: boolean }
+
+const newNumber = () => `TM${new Date().toISOString().slice(2, 10).replace(/-/g, '')}${randomBytes(3).toString('hex').toUpperCase()}`;
+
+@Injectable()
+export class OrdersService {
+  constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService) {}
+
+  /**
+   * Re-validates everything on the server: prices come from inventory (or an accepted quotation), never from the client.
+   * Prescription-only medicines can be bought only through an accepted quotation on an approved, unexpired prescription.
+   */
+  private async prepare(c: PoolClient, userId: string, d: CheckoutDto) {
+    if (d.paymentMethod === 'online' && !this.payments.gateway.available) throw new BadRequestException('Online payment is not available right now. Choose cash on delivery.');
+    const addr = (await c.query(`SELECT id, line1, line2, locality, city, pincode, ST_Y(location::geometry) lat, ST_X(location::geometry) lng FROM addresses WHERE id=$1 AND user_id=$2`, [d.addressId, userId])).rows[0];
+    if (!addr) throw new BadRequestException('Choose a delivery address');
+    if (addr.lat == null) throw new BadRequestException('This address has no map location. Select a location and save the address again.');
+
+    let pharmacyId: string; let lines: Line[] = []; let prescriptionId: string | null = null; let quotationId: string | null = null;
+
+    if (d.quotationId) {
+      const q = (await c.query(`SELECT q.*, p.user_id, p.status AS rx_status, p.valid_until AS rx_valid_until FROM quotations q JOIN prescriptions p ON p.id=q.prescription_id WHERE q.id=$1 FOR UPDATE OF q`, [d.quotationId])).rows[0];
+      if (!q || q.user_id !== userId) throw new NotFoundException('Quotation not found');
+      if (q.status !== 'accepted') throw new BadRequestException('Approve the quotation before checkout');
+      if (new Date(q.valid_until) < new Date()) throw new BadRequestException('The quotation has expired');
+      if (q.rx_status !== 'approved' || q.rx_valid_until < new Date(new Date().toISOString().slice(0, 10))) throw new BadRequestException('The prescription is no longer valid');
+      pharmacyId = q.pharmacy_id; prescriptionId = q.prescription_id; quotationId = q.id;
+      const items = (await c.query(`SELECT qi.*, m.name, m.requires_prescription, m.requires_cold_chain FROM quotation_items qi JOIN medicines m ON m.id=qi.medicine_id WHERE qi.quotation_id=$1`, [q.id])).rows;
+      const cold = items.find((i) => i.requires_cold_chain); if (cold) throw new BadRequestException(`${cold.name} needs cold storage and can't be delivered yet.`);
+      lines = items.map((i) => ({ inventoryId: i.inventory_id, medicineId: i.medicine_id, name: i.name, qty: i.quantity, price: i.unit_price_paise, mrp: i.mrp_paise, rx: i.requires_prescription }));
+    } else {
+      if (!d.items?.length || !d.pharmacyId) throw new BadRequestException('Your cart is empty');
+      pharmacyId = d.pharmacyId;
+      const seen = new Set<string>();
+      for (const it of d.items) {
+        if (seen.has(it.medicineId)) throw new BadRequestException('Duplicate item in cart'); seen.add(it.medicineId);
+        const r = (await c.query(`SELECT i.id, i.selling_price_paise, i.mrp_paise, m.name, m.requires_prescription, m.is_restricted, m.requires_cold_chain FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.pharmacy_id=$1 AND i.medicine_id=$2 AND m.is_active`, [pharmacyId, it.medicineId])).rows[0];
+        if (!r) throw new BadRequestException('An item in your cart is no longer sold by this pharmacy');
+        if (r.requires_prescription || r.is_restricted) throw new ForbiddenException(`${r.name} needs a valid prescription verified by a pharmacist. Upload a prescription to order it.`);
+        if (r.requires_cold_chain) throw new BadRequestException(`${r.name} needs cold storage and can't be delivered yet.`);
+        lines.push({ inventoryId: r.id, medicineId: it.medicineId, name: r.name, qty: it.quantity, price: r.selling_price_paise, mrp: r.mrp_paise, rx: false });
+      }
+    }
+
+    const ph = (await c.query(
+      `SELECT p.verification_status, p.accepting_orders, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
+    if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders) throw new BadRequestException('This pharmacy is not accepting orders right now');
+    if (!ph.in_range) throw new BadRequestException('This pharmacy does not deliver to your address');
+
+    // Lock inventory rows and check live stock / availability / expiry.
+    for (const l of lines) {
+      const r = (await c.query(
+        `SELECT i.quantity, i.reserved_quantity, i.is_available,
+                (NOT EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id=i.id) OR EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id=i.id AND b.quantity>0 AND b.expiry_date >= CURRENT_DATE)) AS unexpired
+           FROM pharmacy_inventory i WHERE i.id=$1 FOR UPDATE`, [l.inventoryId])).rows[0];
+      if (!r.is_available || !r.unexpired) throw new BadRequestException(`${l.name} is no longer available`);
+      if (r.quantity - r.reserved_quantity < l.qty) throw new BadRequestException(`Only ${Math.max(0, r.quantity - r.reserved_quantity)} unit(s) of ${l.name} are available`);
+    }
+    const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
+    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, ...computeFees(itemsTotal, await this.settings.get()) };
+  }
+
+  async preview(userId: string, d: CheckoutDto) {
+    return this.db.tx(async (c) => {
+      const p = await this.prepare(c, userId, d);
+      return { pharmacyId: p.pharmacyId, items: p.lines.map((l) => ({ name: l.name, quantity: l.qty, unitPricePaise: l.price, mrpPaise: l.mrp, requiresPrescription: l.rx })),
+        itemsTotalPaise: p.itemsTotal, deliveryFeePaise: p.deliveryFeePaise, platformFeePaise: p.platformFeePaise, totalPaise: p.totalPaise, freeDeliveryAbovePaise: p.freeDeliveryAbovePaise };
+    });
+  }
+
+  async checkout(userId: string, d: CheckoutDto) {
+    if (d.idempotencyKey) {
+      const dupe = await this.db.one<any>(`SELECT id, order_number FROM orders WHERE user_id=$1 AND idempotency_key=$2`, [userId, d.idempotencyKey]);
+      if (dupe) return { id: dupe.id, orderNumber: dupe.order_number, duplicate: true };
+    }
+    const online = d.paymentMethod === 'online';
+    const res = await this.db.tx(async (c) => {
+      const p = await this.prepare(c, userId, d);
+      const addrText = [p.addr.line1, p.addr.line2, p.addr.locality, p.addr.city].filter(Boolean).join(', ');
+      const number = newNumber();
+      const o = (await c.query(
+        `INSERT INTO orders (order_number, user_id, pharmacy_id, address_id, delivery_address, delivery_pincode, delivery_location, payment_method, payment_status, status, payment_expires_at, items_total_paise, delivery_fee_paise, platform_fee_paise, total_paise, prescription_id, quotation_id, idempotency_key)
+         VALUES ($1,$2,$3,$4,$5,$6,ST_SetSRID(ST_MakePoint($7,$8),4326)::geography,$16,$17,$18::text::order_status,$19,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null])).rows[0];
+      for (const l of p.lines) {
+        // Reservation: guarded so concurrent checkouts can never oversell.
+        const r = await c.query(`UPDATE pharmacy_inventory SET reserved_quantity = reserved_quantity + $2 WHERE id=$1 AND quantity - reserved_quantity >= $2`, [l.inventoryId, l.qty]);
+        if (!r.rowCount) throw new BadRequestException(`${l.name} just went out of stock`);
+        await c.query(`INSERT INTO order_items (order_id, inventory_id, medicine_id, name, quantity, unit_price_paise, mrp_paise, requires_prescription) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [o.id, l.inventoryId, l.medicineId, l.name, l.qty, l.price, l.mrp, l.rx]);
+      }
+      if (p.quotationId) await c.query(`UPDATE quotations SET status='ordered' WHERE id=$1`, [p.quotationId]);
+      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$3::text::order_status,$4,$2)`, [o.id, userId, online ? 'awaiting_payment' : 'placed', online ? 'Waiting for payment' : 'Order placed']);
+      return { id: o.id, orderNumber: number, totalPaise: p.totalPaise };
+    });
+    if (!online) return res;
+    try { return { ...res, payment: await this.payments.startPayment(res.id, res.totalPaise, res.orderNumber) }; }
+    catch (e) { await this.payments.expireNow(res.id); throw e; }
+  }
+
+  list(userId: string) {
+    return this.db.query(`SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", p.name AS "pharmacyName",
+        (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS "itemCount" FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 50`, [userId]);
+  }
+
+  async detail(userId: string, id: string) {
+    const o = await this.db.one<any>(
+      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.payment_method AS "paymentMethod", o.payment_status AS "paymentStatus", o.items_total_paise AS "itemsTotalPaise",
+              o.delivery_fee_paise AS "deliveryFeePaise", o.platform_fee_paise AS "platformFeePaise", o.total_paise AS "totalPaise", o.delivery_address AS "deliveryAddress",
+              o.cancel_reason AS "cancelReason", o.payment_expires_at AS "paymentExpiresAt", o.created_at AS "createdAt", o.prescription_id AS "prescriptionId", p.name AS "pharmacyName", p.locality AS "pharmacyLocality"
+         FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [id, userId]);
+    if (!o) throw new NotFoundException();
+    const [items, history] = await Promise.all([
+      this.db.query(`SELECT name, quantity, unit_price_paise AS "unitPricePaise", mrp_paise AS "mrpPaise", requires_prescription AS "requiresPrescription" FROM order_items WHERE order_id=$1`, [id]),
+      this.db.query(`SELECT status, note, created_at AS "createdAt" FROM order_status_history WHERE order_id=$1 ORDER BY id`, [id]),
+    ]);
+    return { ...o, items, history };
+  }
+
+  /** What from a past order can go back into the cart today, at the same pharmacy and at today's prices. Prescription items are never re-added. */
+  async reorder(userId: string, id: string) {
+    const o = await this.db.one<any>(`SELECT o.pharmacy_id AS "pharmacyId", p.name AS "pharmacyName", p.accepting_orders AS "accepting" FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [id, userId]);
+    if (!o) throw new NotFoundException();
+    const rows = await this.db.query(`SELECT oi.medicine_id AS "medicineId", oi.name, oi.quantity, m.requires_prescription AS "rx", m.requires_cold_chain AS "cold", m.is_active AS "active",
+        i.selling_price_paise AS "pricePaise", i.mrp_paise AS "mrpPaise", i.is_available AS "avail", GREATEST(COALESCE(i.quantity - i.reserved_quantity, 0), 0) AS "stock"
+      FROM order_items oi JOIN medicines m ON m.id=oi.medicine_id LEFT JOIN pharmacy_inventory i ON i.pharmacy_id=$2 AND i.medicine_id=oi.medicine_id WHERE oi.order_id=$1 ORDER BY oi.name`, [id, o.pharmacyId]);
+    const items = rows.map((r) => {
+      const status = r.rx ? 'prescription' : r.cold ? 'cold_chain' : !r.active ? 'withdrawn' : !o.accepting || !r.avail || r.stock <= 0 || r.pricePaise == null ? 'unavailable' : 'ok';
+      return { medicineId: r.medicineId, name: r.name, status, quantity: status === 'ok' ? Math.min(r.quantity, r.stock, 10) : 0, requestedQuantity: r.quantity, pricePaise: status === 'ok' ? r.pricePaise : null, mrpPaise: status === 'ok' ? r.mrpPaise : null };
+    });
+    return { pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, items };
+  }
+
+  async invoice(userId: string, id: string): Promise<string> {
+    const o = await this.detail(userId, id);
+    if (!['pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status)) throw new BadRequestException('An invoice is available once the pharmacy confirms the order');
+    const inv = (await this.db.query(`INSERT INTO invoices (order_id, invoice_number) VALUES ($1,$2) ON CONFLICT (order_id) DO UPDATE SET order_id=EXCLUDED.order_id RETURNING invoice_number, issued_at`, [id, 'INV-' + o.orderNumber]))[0];
+    const esc = (t: any) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[ch]);
+    const rs = (n: number) => '₹' + (n / 100).toFixed(2);
+    const rows = o.items.map((i: any) => `<tr><td>${esc(i.name)}</td><td>${i.quantity}</td><td>${rs(i.unitPricePaise)}</td><td>${rs(i.unitPricePaise * i.quantity)}</td></tr>`).join('');
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.invoice_number)}</title><style>body{font:14px Inter,system-ui,sans-serif;color:#202420;max-width:720px;margin:24px auto;padding:0 16px}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #E5E7EB;text-align:left}.r td{text-align:right}small{color:#6B7280}</style></head><body>
+<h2>Order summary / invoice ${esc(inv.invoice_number)}</h2><p>Order ${esc(o.orderNumber)} · ${new Date(inv.issued_at).toLocaleDateString('en-IN')}<br>Sold and fulfilled by: ${esc(o.pharmacyName)}${o.pharmacyLocality ? ', ' + esc(o.pharmacyLocality) : ''}<br>Delivered to: ${esc(o.deliveryAddress)}<br>Payment: ${o.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online'} (${esc(o.paymentStatus)})</p>
+<table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${rows}
+<tr class="r"><td colspan="3">Items</td><td>${rs(o.itemsTotalPaise)}</td></tr><tr class="r"><td colspan="3">Delivery fee</td><td>${rs(o.deliveryFeePaise)}</td></tr><tr class="r"><td colspan="3">Platform fee</td><td>${rs(o.platformFeePaise)}</td></tr><tr class="r"><td colspan="3"><b>Total</b></td><td><b>${rs(o.totalPaise)}</b></td></tr></table>
+<p><small>Prices are as billed by the pharmacy and include applicable taxes. A GST/tax breakup is not shown here: the pharmacy's tax invoice is the legal tax document. TRYMED is a marketplace and does not sell medicines.</small></p></body></html>`;
+  }
+
+  private release(c: PoolClient, orderId: string, actor: string, restoreDeducted: boolean) { return releaseStock(c, orderId, actor, restoreDeducted); }
+
+  async cancel(userId: string, id: string, reason?: string) {
+    const out = await this.db.tx(async (c) => {
+      const o = (await c.query(`SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`, [id, userId])).rows[0];
+      if (!o) throw new NotFoundException();
+      if (!['awaiting_payment', 'placed', 'pharmacy_confirmed'].includes(o.status)) throw new BadRequestException('This order can no longer be cancelled. Contact support.');
+      await this.release(c, id, userId, o.stock_deducted);
+      await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [id, reason?.trim() || 'Cancelled by customer']);
+      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,'cancelled',$2,$3)`, [id, reason?.trim() || 'Cancelled by customer', userId]);
+      if (o.status === 'awaiting_payment') await c.query(`UPDATE payments SET status='failed', failure_reason='cancelled' WHERE order_id=$1 AND status='created'`, [id]);
+      const refundId = o.payment_status === 'paid' ? await this.payments.refundOrder(c, id, reason?.trim() || 'Cancelled by customer', userId) : null;
+      return { status: refundId ? 'refund_initiated' : 'cancelled', refundId };
+    });
+    if (out.refundId) await this.payments.dispatchRefund(out.refundId);
+    return { status: out.status };
+  }
+
+  // ---------- pharmacy side ----------
+  private async staff(userId: string) {
+    const m = await this.db.one<any>(`SELECT s.pharmacy_id FROM pharmacy_staff s JOIN pharmacies p ON p.id=s.pharmacy_id WHERE s.user_id=$1 AND p.verification_status='approved' LIMIT 1`, [userId]);
+    if (!m) throw new ForbiddenException('You do not have access to an approved pharmacy');
+    return m.pharmacy_id as string;
+  }
+
+  async pharmacyOrders(userId: string, status?: string) {
+    const pharmacyId = await this.staff(userId);
+    const rows = await this.db.query(
+      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.prescription_id IS NOT NULL AS "hasPrescription",
+              split_part(u.full_name,' ',1) AS "customerFirstName", o.delivery_pincode AS "deliveryPincode", o.payment_method AS "paymentMethod"
+         FROM orders o JOIN users u ON u.id=o.user_id WHERE o.pharmacy_id=$1 AND o.status <> 'awaiting_payment' AND ($2::text IS NULL OR o.status::text=$2) ORDER BY o.created_at DESC LIMIT 100`, [pharmacyId, status ?? null]);
+    const ids = rows.map((r) => r.id);
+    const items = ids.length ? await this.db.query(`SELECT order_id, name, quantity FROM order_items WHERE order_id = ANY($1::uuid[])`, [ids]) : [];
+    return rows.map((r) => ({ ...r, items: items.filter((i) => i.order_id === r.id).map((i) => ({ name: i.name, quantity: i.quantity })) }));
+  }
+
+  async pharmacyAction(userId: string, id: string, action: string, note?: string) {
+    const pharmacyId = await this.staff(userId);
+    let refundId: string | null = null;
+    const out = await this.db.tx(async (c) => {
+      const o = (await c.query(`SELECT * FROM orders WHERE id=$1 AND pharmacy_id=$2 FOR UPDATE`, [id, pharmacyId])).rows[0];
+      if (!o) throw new NotFoundException();
+      const log = (status: string, n?: string) => c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$2::text::order_status,$3,$4)`, [id, status, n ?? null, userId]);
+
+      if (action === 'accept') {
+        if (o.status !== 'placed') throw new BadRequestException('Only new orders can be accepted');
+        const items = (await c.query(`SELECT inventory_id, quantity FROM order_items WHERE order_id=$1`, [id])).rows;
+        for (const i of items) { // confirmed order: deduct stock and clear the reservation
+          const r = await c.query(`UPDATE pharmacy_inventory SET quantity = quantity - $2, reserved_quantity = reserved_quantity - $2 WHERE id=$1 AND quantity >= $2 AND reserved_quantity >= $2 RETURNING quantity`, [i.inventory_id, i.quantity]);
+          if (!r.rowCount) throw new BadRequestException('Stock mismatch. Adjust inventory before accepting.');
+          await c.query(`INSERT INTO stock_adjustments (inventory_id, delta, quantity_after, reason, actor_user_id) VALUES ($1,$2,$3,$4,$5)`, [i.inventory_id, -i.quantity, r.rows[0].quantity, `Order ${o.order_number} confirmed`, userId]);
+        }
+        await c.query(`UPDATE orders SET status='pharmacy_confirmed', stock_deducted=true WHERE id=$1`, [id]); await log('pharmacy_confirmed', 'Pharmacy confirmed the order');
+      } else if (action === 'reject') {
+        if (o.status !== 'placed') throw new BadRequestException('Only new orders can be rejected');
+        if (!note?.trim()) throw new BadRequestException('Give the customer a reason');
+        await this.release(c, id, userId, false);
+        await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [id, `Rejected by pharmacy: ${note.trim()}`]); await log('cancelled', `Rejected by pharmacy: ${note.trim()}`);
+        if (o.payment_status === 'paid') refundId = await this.payments.refundOrder(c, id, `Rejected by pharmacy: ${note.trim()}`, userId);
+      } else if (action === 'packing') {
+        if (o.status !== 'pharmacy_confirmed') throw new BadRequestException('Accept the order first');
+        await c.query(`UPDATE orders SET status='packing' WHERE id=$1`, [id]); await log('packing', 'Medicines are being packed');
+      } else if (action === 'ready') {
+        if (o.status !== 'packing') throw new BadRequestException('Start packing first');
+        await c.query(`UPDATE orders SET status='ready_for_pickup' WHERE id=$1`, [id]); await log('ready_for_pickup', 'Ready for pickup');
+      }
+      return { ok: true };
+    });
+    if (refundId) await this.payments.dispatchRefund(refundId);
+    return out;
+  }
+}

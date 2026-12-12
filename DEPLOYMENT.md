@@ -1,0 +1,81 @@
+# Deployment guide
+
+This is a checklist for a first staging/production setup. Nothing here has been run on real infrastructure.
+
+## Components
+- PostgreSQL 14+ with PostGIS (managed service recommended, with automated backups and point-in-time recovery)
+- API (`apps/api`): Node 22, one or more instances. Socket.IO live tracking needs sticky sessions or a Redis adapter if you run more than one instance (not configured).
+- Web (`apps/web`): Next.js, proxies `/api/*` to the API.
+- Private file storage for prescriptions and documents (`STORAGE_DIR`: persistent, private, backed up; object storage with encryption is the right long-term home and is not implemented).
+- Mobile: build with EAS (`apps/mobile`).
+
+## Steps
+1. Create the database and apply migrations in order: `db/migrations/001` through `011` (`psql -f` each). Do **not** load `db/seeds` (fictional demo data) or run `seed-demo-accounts.js` (it refuses in production).
+2. Generate secrets: `openssl rand -hex 32` for `DATA_ENCRYPTION_KEY`; long random values for `JWT_ACCESS_SECRET`. Store them in a secrets manager, not in the repo. Back up the encryption key separately: losing it makes encrypted bank and MFA data unrecoverable.
+3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, `SMS_PROVIDER_KEY`, `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
+4. Implement the SMS sender in `auth.service.ts` (no provider is integrated; mobile OTP does not work in production until you do).
+5. Terminate TLS in front of both services and set HSTS. Restrict the database to the API's network.
+6. Create the first super-admin directly in the database, enrol MFA at first login, then create other staff from `/admin/staff`.
+7. Configure the Razorpay webhook to `POST /payments/webhook`.
+8. Mobile: set `EXPO_PUBLIC_API_URL` to the public API, add an EAS project id for push, and build with EAS. Live Razorpay in the app needs the native SDK and a development build.
+9. Settings (`/admin/settings`): set the commission rate before creating settlements.
+
+## Operations you still need to build or decide
+- Monitoring, alerting and centralised logs; uptime checks on `/health`.
+- Backups tested by restore; retention and deletion policy for health-related data.
+- Payout automation to pharmacies and delivery partners (COD hand-overs are recorded in `/admin/cod`, but the cash itself moves outside the system).
+- A real SMS provider, email sender, product photography and policy text (terms, privacy, refunds) reviewed by counsel.
+- Load testing; the PostGIS queries are indexed but have only been run on demo-sized data.
+
+## One-server quick start (Docker + automatic HTTPS)
+Files are in `deploy/`. **These were written and syntax-checked (`docker compose config`) but never run, because the build environment had no Docker daemon.** Expect to fix small things on the first run. The API itself was started in production mode and its startup checks behave as described.
+
+Needs a Linux server with Docker, ports 80 and 443 open, and your domain's DNS **A record pointing at the server's IP** (Caddy cannot get a certificate until it does).
+
+```bash
+git clone <your repo> trymed && cd trymed
+cp deploy/.env.example deploy/.env      # fill DOMAIN, DB_PASSWORD, JWT_ACCESS_SECRET, DATA_ENCRYPTION_KEY
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+LOAD_SEED=1 ./deploy/migrate.sh         # applies migrations; LOAD_SEED=1 also loads the fictional demo pharmacies/medicines
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -e ADMIN_EMAIL=you@example.com -e ADMIN_NAME="Your Name" -e ADMIN_PASSWORD='a-long-password' api node scripts/create-admin.js
+```
+Then open `https://your-domain`, sign in as that admin, and set up your authenticator app (mandatory for admins).
+
+What this setup does and does not give you:
+- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until an SMS sender is implemented and `SMS_PROVIDER_KEY` is set. Cash on delivery works; online payment needs the three Razorpay values.
+- **No demo logins.** The shared demo password must never exist on a public site. To see the pharmacy side: register a pharmacy through the site, then approve it from the admin dashboard. The seeded demo pharmacies have no owner accounts.
+- If you load the demo catalogue on a public domain, anyone can browse it (it is labelled fictional). To keep a preview private, enable the `basic_auth` line in `deploy/Caddyfile` and set `PREVIEW_PASSWORD_HASH`.
+- `TRUST_PROXY_HOPS=1` (already in the compose file) makes the API use the real visitor IP, which Caddy sets. Without it every visitor shares one rate-limit bucket; with too high a value, visitors could spoof their IP. Keep it equal to the number of proxies in front of the API.
+- Back up the `dbdata` and `private` volumes and keep `DATA_ENCRYPTION_KEY` safe.
+- Mobile app: build with `EXPO_PUBLIC_API_URL=https://your-domain/api`. Caddy sends `/api/*` and `/socket.io/*` straight to the API; the app derives the live-tracking address from the domain.
+
+---
+
+## Option B: website on Vercel, API and database on Render
+
+Nothing in this section has been run against real Vercel or Render accounts (this workspace cannot reach them). The Render migration runner was tested against a blank local PostgreSQL; everything else is configuration to check on first deploy.
+
+### 1. Render: database and API
+1. Push the repository to GitHub. In Render choose **New, Blueprint** and select the repo. It reads `render.yaml` and creates a PostgreSQL 16 database and the API service (Docker, with a 5 GB persistent disk at `/data/private` for prescription files).
+2. Fill in the values the Blueprint asks for:
+   - `WEB_ORIGIN`: your final site address, for example `https://trymed.in` (must be https).
+   - `DATA_ENCRYPTION_KEY`: run `openssl rand -hex 32`. **Back it up somewhere safe.** Without it stored documents cannot be read.
+   - Razorpay and SMS values can stay empty for now. The API starts with a warning, online payment is hidden and OTP login is off.
+3. On first start the API applies all migrations itself (`RUN_MIGRATIONS=1`). The database needs the `postgis`, `pg_trgm`, `pgcrypto` and `citext` extensions. If migration 001 fails on `postgis`, check Render's current docs for PostGIS support on your database plan, or use a database host that has it.
+4. Open `https://<your-api>.onrender.com/health`. It should return `{"status":"ok"}`.
+5. Create the first admin from the Render **Shell** tab of the API service: `ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='<12+ characters>' node scripts/create-admin.js`. Sign in at `/login` and set up two-step sign-in, which is compulsory for admins.
+6. Do **not** set `LOAD_SEED`. The demo catalogue and demo accounts are for a clearly labelled test site only, and the script refuses them in production unless `ALLOW_DEMO_SEED=1`.
+
+### 2. Vercel: website
+1. **Add New Project**, import the repo, set **Root Directory** to `apps/web`. Framework: Next.js.
+2. Environment variables:
+   - `API_URL` = `https://<your-api>.onrender.com`. The site proxies `/api/*` to it, which keeps login cookies on your own domain.
+   - Leave `NEXT_PUBLIC_WS_URL` **unset**. Live tracking then refreshes every 10 seconds instead of over a socket, because a socket cannot go through Vercel's proxy and a cookie on another domain would not be sent.
+3. Deploy, then add your domain under **Settings, Domains** and follow the DNS instructions. Set the same address as `WEB_ORIGIN` on Render and redeploy the API.
+
+### 3. Things to check on the first deploy
+- **Client IP and rate limits.** `TRUST_PROXY_HOPS=2` assumes Vercel then Render's proxy. After deploying, call `/api/health` twice from two networks and check the API's logged or throttled IPs differ. If every user appears with the same IP, the value is wrong, and one person's abuse would lock out everyone.
+- **Prescription uploads.** Up to 5 photos of 5 MB go through Vercel's proxy. If large uploads fail with a 413 or similar, tell me and I will add an upload path straight to the API host.
+- **Cold starts.** Paid Render services stay on. Free ones sleep, which is not acceptable for orders.
+- **Region.** Render's nearest region to India (Singapore at the time of writing) adds latency. For real customer data in India, check your own legal advice on where it may be stored.
+- **Backups.** Turn on Render's database backups and snapshot the disk. The disk is the only copy of uploaded prescriptions.

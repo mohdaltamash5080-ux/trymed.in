@@ -1,0 +1,37 @@
+import type { Metadata, Viewport } from 'next';
+import './globals.css';
+import { Header } from '@/components/Header';
+import { Footer } from '@/components/Footer';
+import { LocationModal } from '@/components/LocationModal';
+import { LocationProvider } from '@/lib/location';
+import { CartProvider } from '@/lib/cart';
+import { AuthProvider } from '@/lib/auth';
+import { PwaRegister } from '@/components/PwaRegister';
+import { BottomNav } from '@/components/BottomNav';
+
+export const metadata: Metadata = {
+  title: { default: 'trymed — Medicines. Minutes away.', template: '%s · trymed' },
+  description: 'Order medicines and healthcare products from licensed pharmacies near you.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'TRYMED', statusBarStyle: 'default' },
+  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+};
+export const viewport: Viewport = { themeColor: '#146C43', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en-IN">
+      <body className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+        <AuthProvider><LocationProvider><CartProvider>
+          <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">Skip to content</a>
+          <Header />
+          <LocationModal />
+          <main id="main" className="mx-auto max-w-7xl px-4 py-5">{children}</main>
+          <Footer />
+          <BottomNav />
+          <PwaRegister />
+        </CartProvider></LocationProvider></AuthProvider>
+      </body>
+    </html>
+  );
+}

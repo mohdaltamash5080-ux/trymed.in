@@ -1,0 +1,24 @@
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { AuthGuard, CurrentUser } from '../auth/auth.guard';
+import { CancelDto, CheckoutDto, OrderActionDto } from './dto';
+import { OrdersService } from './orders.service';
+
+type U = { id: string };
+
+@Controller()
+@UseGuards(AuthGuard)
+export class OrdersController {
+  constructor(private readonly svc: OrdersService) {}
+
+  @Post('orders/preview') preview(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.preview(u.id, d); }
+  @Post('orders') @Throttle({ default: { limit: 20, ttl: 3600_000 } }) checkout(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.checkout(u.id, d); }
+  @Get('orders') list(@CurrentUser() u: U) { return this.svc.list(u.id); }
+  @Get('orders/:id') detail(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.detail(u.id, id); }
+  @Get('orders/:id/reorder') reorder(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.reorder(u.id, id); }
+  @Get('orders/:id/invoice') @Header('Content-Type', 'text/html; charset=utf-8') @Header('Cache-Control', 'private, no-store') invoice(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.invoice(u.id, id); }
+  @Post('orders/:id/cancel') cancel(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: CancelDto) { return this.svc.cancel(u.id, id, d.reason); }
+
+  @Get('partner/orders') pOrders(@CurrentUser() u: U, @Query('status') status?: string) { return this.svc.pharmacyOrders(u.id, status); }
+  @Post('partner/orders/:id/action') pAction(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: OrderActionDto) { return this.svc.pharmacyAction(u.id, id, d.action, d.note); }
+}

@@ -1,0 +1,112 @@
+import { Body, Controller, Delete, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { AuthService } from './auth.service';
+import { MfaService } from './mfa.service';
+import { IsString, MaxLength, MinLength } from 'class-validator';
+import { AuthGuard, CurrentUser, MfaExempt, Roles } from './auth.guard';
+import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, RegisterDto, ResetDto } from './dto';
+
+const prod = () => process.env.NODE_ENV === 'production';
+const MFA_ROLES = ['admin', 'pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner'] as const;
+function setCookies(res: Response, s: { accessToken: string; refreshToken: string }) {
+  const base = { httpOnly: true, sameSite: 'lax' as const, secure: prod(), path: '/' };
+  res.cookie('access_token', s.accessToken, { ...base, maxAge: 15 * 60_000 });
+  res.cookie('refresh_token', s.refreshToken, { ...base, maxAge: 30 * 86400_000 });
+}
+
+const isMobile = (req: Request) => req.headers['x-client'] === 'mobile';
+/** Web clients get httpOnly cookies. Native apps (header X-Client: mobile) get the tokens in the body to keep in secure storage. */
+function finish(req: Request, res: Response, s: { user: unknown; accessToken: string; refreshToken: string }, extra: object = {}) {
+  if (isMobile(req)) return { user: s.user, accessToken: s.accessToken, refreshToken: s.refreshToken, ...extra };
+  setCookies(res, s); return { user: s.user, ...extra };
+}
+const refreshTokenOf = (req: Request) => req.cookies?.refresh_token ?? (isMobile(req) && typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
+
+class CodeDto { @IsString() @MinLength(6) @MaxLength(12) code: string; }
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService, private readonly mfa: MfaService) {}
+
+  @Post('otp/request') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  otpRequest(@Body() dto: OtpRequestDto) { return this.auth.requestOtp(dto.mobile); }
+
+  @Post('otp/verify') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName);
+    return finish(req, res, s);
+  }
+
+  @Post('register') @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const s = await this.auth.register(dto.fullName, dto.email.toLowerCase(), dto.password);
+    return finish(req, res, s);
+  }
+
+  @Post('login') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const s = await this.auth.login(dto.email.toLowerCase(), dto.password);
+    return finish(req, res, s);
+  }
+
+  @Post('refresh') @HttpCode(200)
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const s = await this.auth.refresh(refreshTokenOf(req));
+    return finish(req, res, s);
+  }
+
+  @Post('logout') @HttpCode(200)
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.auth.logout(refreshTokenOf(req));
+    res.clearCookie('access_token', { path: '/' });
+    res.clearCookie('refresh_token', { path: '/' });
+    return { ok: true };
+  }
+
+  @Post('password/forgot') @HttpCode(200) @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  forgot(@Body() dto: ForgotDto) { return this.auth.forgotPassword(dto.email.toLowerCase()); }
+
+  @Post('password/reset') @HttpCode(200)
+  async reset(@Body() dto: ResetDto) { await this.auth.resetPassword(dto.token, dto.password); return { ok: true }; }
+
+  /** Public: which sign-in methods work right now, so the apps do not offer one that cannot deliver codes. */
+  @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable() }; }
+
+  @Get('me') @UseGuards(AuthGuard) @MfaExempt()
+  me(@CurrentUser() u: { id: string; mfa?: boolean }) { return this.auth.me(u.id, u.mfa === true); }
+
+  // ---- administrator multi-factor authentication (authenticator app, TOTP) ----
+  @Post('mfa/setup') @UseGuards(AuthGuard) @Roles(...MFA_ROLES) @MfaExempt() @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async mfaSetup(@CurrentUser() u: { id: string }) { const me = await this.auth.me(u.id); return this.mfa.setup(u.id, me.email ?? me.fullName); }
+
+  @Post('mfa/enable') @UseGuards(AuthGuard) @Roles(...MFA_ROLES) @MfaExempt() @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async mfaEnable(@CurrentUser() u: { id: string }, @Body() d: CodeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.mfa.enable(u.id, d.code);
+    const s = await this.auth.upgradeSession(u.id, refreshTokenOf(req));
+    return finish(req, res, s, { recoveryCodes: r.recoveryCodes });
+  }
+
+  @Post('mfa/verify') @UseGuards(AuthGuard) @Roles(...MFA_ROLES) @MfaExempt() @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async mfaVerify(@CurrentUser() u: { id: string }, @Body() d: CodeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.mfa.verify(u.id, d.code);
+    const s = await this.auth.upgradeSession(u.id, refreshTokenOf(req));
+    return finish(req, res, s, { usedRecoveryCode: r.recovery });
+  }
+
+  /** Opt-in MFA can be turned off with a valid code (administrators cannot turn it off). */
+  @Post('mfa/disable') @UseGuards(AuthGuard) @Roles('pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner') @MfaExempt() @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async mfaDisable(@CurrentUser() u: { id: string }, @Body() d: CodeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.mfa.disable(u.id, d.code);
+    const s = await this.auth.upgradeSession(u.id, refreshTokenOf(req));
+    return finish(req, res, s);
+  }
+
+  @Delete('account') @UseGuards(AuthGuard)
+  async del(@CurrentUser() u: { id: string }, @Res({ passthrough: true }) res: Response) {
+    await this.auth.deleteAccount(u.id);
+    res.clearCookie('access_token', { path: '/' });
+    res.clearCookie('refresh_token', { path: '/' });
+    return { ok: true };
+  }
+}

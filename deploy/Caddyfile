@@ -1,0 +1,22 @@
+# Caddy obtains and renews HTTPS certificates automatically. DOMAIN comes from the environment.
+{$DOMAIN} {
+	encode zstd gzip
+	# The API (also used by the mobile app) and live order tracking (Socket.IO) go straight to the API;
+	# everything else goes to the website. Caddy replaces any client-supplied X-Forwarded-For.
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+	handle /socket.io/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	# Optional while previewing: ask for a shared password before showing the site.
+	# basic_auth { preview {$PREVIEW_PASSWORD_HASH} }   # generate with: docker compose run --rm caddy caddy hash-password
+}

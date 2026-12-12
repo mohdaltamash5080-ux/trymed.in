@@ -1,0 +1,71 @@
+'use client';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { CheckCircle2, Circle, FileText, XCircle } from 'lucide-react';
+import { OrderTracking } from '@/components/OrderTracking';
+import { api } from '@/lib/api';
+import { dateTime, ORDER_STATUS, rupees } from '@/lib/format';
+import { useRequireAuth } from '@/lib/useRequireAuth';
+import { useCart } from '@/lib/cart';
+import { useRouter } from 'next/navigation';
+
+function Detail() {
+  const { user } = useRequireAuth();
+  const { id } = useParams<{ id: string }>(); const placed = useSearchParams().get('placed');
+  const [o, setO] = useState<any>(null); const [error, setError] = useState(''); const [note, setNote] = useState(''); const cart = useCart(); const router = useRouter();
+  const load = useCallback(() => api(`/orders/${id}`).then(setO).catch((e) => setError(e.message)), [id]);
+  useEffect(() => { if (user) { load(); const t = setInterval(load, 20000); return () => clearInterval(t); } }, [user, load]);
+  const cancel = async () => { if (!confirm('Cancel this order?')) return; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({}) }); load(); } catch (e: any) { setError(e.message); } };
+
+  const again = async () => {
+    setError(''); setNote('');
+    try {
+      const r = await api<any>(`/orders/${id}/reorder`);
+      const ok = r.items.filter((i: any) => i.status === 'ok');
+      for (const i of ok) { cart.add({ medicineId: i.medicineId, name: i.name, pharmacyId: r.pharmacyId, pharmacyName: r.pharmacyName, pricePaise: i.pricePaise, mrpPaise: i.mrpPaise, requiresPrescription: false }); cart.setQty(i.medicineId, i.quantity); }
+      const skipped = r.items.filter((i: any) => i.status !== 'ok');
+      if (!ok.length) return setError('None of these items can be reordered right now.' + (skipped.length ? ' ' + skipped.map((i: any) => `${i.name}: ${i.status === 'prescription' ? 'needs a prescription' : 'not available'}`).join('; ') + '.' : ''));
+      if (skipped.length) { setNote(`Added ${ok.length} item(s) to your cart. Not added: ${skipped.map((i: any) => `${i.name} (${i.status === 'prescription' ? 'needs a prescription' : 'not available'})`).join(', ')}.`); return; }
+      router.push('/cart');
+    } catch (e: any) { setError(e.message); }
+  };
+
+  if (!user) return <div className="skeleton h-40" />;
+  if (error && !o) return <p role="alert" className="card p-5 text-danger">{error}</p>;
+  if (!o) return <div className="skeleton h-60" />;
+  const cancelled = o.status === 'cancelled'; const refunding = ['refund_initiated', 'refunded'].includes(o.status); const failed = o.status === 'delivery_failed';
+  const invoiceReady = ['pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status);
+  const steps = ['placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'];
+  const reached = new Set(o.history.map((h: any) => h.status));
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      {placed && <p role="status" className="rounded border border-brand/30 bg-brand-mint p-3 text-sm font-semibold text-brand">Order placed. The pharmacy will confirm it shortly.</p>}
+      <div><h1 className="text-xl font-bold">Order {o.orderNumber}</h1><p className="text-sm text-muted">{o.pharmacyName} · {dateTime(o.createdAt)}</p></div>
+      <section className="card p-4" aria-label="Order progress">
+        {o.status === 'awaiting_payment' ? <div className="space-y-2"><p className="font-semibold">Waiting for payment</p><p className="text-sm text-muted">Your items are held for a short time. The pharmacy sees the order only after payment.</p><Link className="btn-primary" href={`/orders/${id}/pay`}>Pay now</Link></div>
+          : refunding ? <div className="space-y-1"><p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p><p className="text-sm">{o.status === 'refunded' ? `Refund of ${rupees(o.totalPaise)} processed to your original payment method.` : `Refund of ${rupees(o.totalPaise)} initiated. It is processed to your original payment method; your bank sets how long it takes to show.`}</p></div>
+          : failed ? <p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Delivery failed. Our support team will contact you about next steps{o.paymentMethod === 'online' ? ' and any refund' : ''}.</p>
+          : cancelled ? <p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p> : (
+          <ol className="space-y-2.5">{steps.map((s) => { const done = reached.has(s); const h = o.history.find((x: any) => x.status === s); return (
+            <li key={s} className={`flex items-start gap-2.5 text-sm ${done ? '' : 'text-muted'}`}>{done ? <CheckCircle2 size={18} className="mt-0.5 text-brand" /> : <Circle size={18} className="mt-0.5" />}<span><b>{ORDER_STATUS[s]}</b>{h && <span className="ml-2 text-xs text-muted">{dateTime(h.createdAt)}</span>}</span></li>); })}</ol>)}
+        {!cancelled && !refunding && !failed && !['awaiting_payment', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status) && <p className="mt-3 text-xs text-muted">No delivery estimate is shown until a delivery partner is assigned.</p>}
+      </section>
+      {['delivery_assigned', 'picked_up', 'out_for_delivery'].includes(o.status) && <OrderTracking orderId={id} onStatus={load} />}
+      <section className="card p-4"><h2 className="font-bold">Items</h2>
+        <ul className="mt-2 divide-y divide-line text-sm">{o.items.map((i: any, n: number) => <li key={n} className="flex justify-between gap-2 py-1.5"><span>{i.name} × {i.quantity}{i.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}</span><span>{rupees(i.unitPricePaise * i.quantity)}</span></li>)}</ul>
+        <dl className="mt-2 space-y-1 border-t border-line pt-2 text-sm">
+          <div className="flex justify-between"><dt>Delivery fee</dt><dd>{o.deliveryFeePaise === 0 ? 'Free' : rupees(o.deliveryFeePaise)}</dd></div>
+          <div className="flex justify-between"><dt>Platform fee</dt><dd>{rupees(o.platformFeePaise)}</dd></div>
+          <div className="flex justify-between text-base font-extrabold"><dt>Total ({o.paymentMethod === 'cod' ? 'cash on delivery' : 'paid online'})</dt><dd>{rupees(o.totalPaise)}</dd></div>
+        </dl></section>
+      <section className="card p-4 text-sm"><h2 className="font-bold">Delivering to</h2><p className="mt-1">{o.deliveryAddress}</p></section>
+      {invoiceReady && <a className="btn-outline" href={`/api/orders/${id}/invoice`} target="_blank" rel="noopener noreferrer"><FileText size={16} /> View invoice</a>}
+      {['awaiting_payment', 'placed', 'pharmacy_confirmed'].includes(o.status) && <button className="btn-outline !border-danger !text-danger" onClick={cancel}>Cancel order</button>}
+      {!['awaiting_payment', 'cancelled', 'refund_initiated', 'refunded'].includes(o.status) && <div className="space-y-2"><button className="btn-outline" onClick={again}>Order again</button>{note && <p role="status" className="text-sm">{note} <Link className="font-semibold text-brand underline" href="/cart">Go to cart</Link></p>}</div>}
+      <p className="text-sm"><Link className="font-semibold text-brand hover:underline" href={`/support?order=${id}`}>Need help with this order?</Link></p>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    </div>
+  );
+}
+export default function OrderPage() { return <Suspense><Detail /></Suspense>; }

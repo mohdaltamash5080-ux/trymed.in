@@ -1,0 +1,23 @@
+import { assertEnv, envProblems } from '../src/config/validate-env';
+
+const good = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', DATA_ENCRYPTION_KEY: 'a'.repeat(64), JWT_ACCESS_SECRET: 'k9Qz3vX7mLp2Rt8Wn5Yc1Bd4Hf6Js0Ae', WEB_ORIGIN: 'https://trymed.example', SMS_PROVIDER_KEY: 'k', STORAGE_DIR: '/var/data', RAZORPAY_KEY_ID: 'a', RAZORPAY_KEY_SECRET: 'b', RAZORPAY_WEBHOOK_SECRET: 'c' } as NodeJS.ProcessEnv;
+
+describe('startup configuration checks', () => {
+  it('accepts a complete production configuration', () => { expect(envProblems(good)).toEqual([]); expect(() => assertEnv(good)).not.toThrow(); });
+  it('rejects demo OTP, placeholder secrets and a localhost origin in production', () => {
+    const bad = { ...good, OTP_DEMO_MODE: 'true', JWT_ACCESS_SECRET: 'change-me-access', WEB_ORIGIN: 'http://localhost:3000' };
+    const p = envProblems(bad).join(' ');
+    expect(p).toMatch(/OTP_DEMO_MODE/); expect(p).toMatch(/JWT_ACCESS_SECRET/); expect(p).toMatch(/WEB_ORIGIN/);
+    expect(() => assertEnv(bad)).toThrow(/Configuration problems/);
+  });
+  it('rejects a malformed encryption key and partial Razorpay config', () => {
+    const p = envProblems({ ...good, DATA_ENCRYPTION_KEY: 'short', RAZORPAY_WEBHOOK_SECRET: '' }).join(' ');
+    expect(p).toMatch(/DATA_ENCRYPTION_KEY/); expect(p).toMatch(/partly configured/);
+  });
+  it('treats missing Razorpay as a warning, not a startup failure', () => {
+    const e = { ...good, RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '' } as NodeJS.ProcessEnv;
+    expect(() => assertEnv(e)).not.toThrow();
+  });
+  it('treats a missing SMS key as a warning too (email sign-in still works)', () => { expect(() => assertEnv({ ...good, SMS_PROVIDER_KEY: '' } as NodeJS.ProcessEnv)).not.toThrow(); });
+  it('only warns in development', () => { expect(() => assertEnv({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).not.toThrow(); });
+});

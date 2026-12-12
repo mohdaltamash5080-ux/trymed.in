@@ -1,0 +1,224 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { parse } from 'csv-parse/sync';
+import { PoolClient } from 'pg';
+import { DbService } from '../db/db.service';
+import { encrypt } from '../common/crypto';
+import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
+import { AddInventoryDto, AdjustStockDto, RegisterPharmacyDto, UpdateInventoryDto } from './dto';
+
+export type StaffRole = 'owner' | 'pharmacist' | 'staff';
+export interface Membership { pharmacyId: string; staffRole: StaffRole; status: string }
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const paise = (rupees: number) => Math.round(rupees * 100);
+const DOC_KINDS = ['drug_licence', 'pharmacist_registration', 'business_registration', 'gst', 'store_photo', 'other'];
+
+@Injectable()
+export class PartnerService {
+  constructor(private readonly db: DbService, private readonly storage: StorageService) {}
+
+  /** Authorisation is by pharmacy membership, not by a (possibly stale) role claim. */
+  async membership(userId: string, allowed: StaffRole[] = ['owner', 'pharmacist', 'staff']): Promise<Membership> {
+    const m = await this.db.one<any>(
+      `SELECT s.pharmacy_id, s.staff_role, p.verification_status FROM pharmacy_staff s JOIN pharmacies p ON p.id = s.pharmacy_id WHERE s.user_id = $1 LIMIT 1`, [userId]);
+    if (!m || !allowed.includes(m.staff_role)) throw new ForbiddenException('You do not have access to this pharmacy');
+    return { pharmacyId: m.pharmacy_id, staffRole: m.staff_role, status: m.verification_status };
+  }
+
+  async register(userId: string, d: RegisterPharmacyDto) {
+    const existing = await this.db.one(`SELECT 1 FROM pharmacy_staff WHERE user_id=$1`, [userId]);
+    if (existing) throw new ConflictException('You already have a pharmacy application');
+    if (d.drugLicenceValidUntil <= todayIso()) throw new BadRequestException('Drug licence has expired');
+    if (d.opensAt === d.closesAt) throw new BadRequestException('Opening and closing time cannot be the same');
+    const bankEnc = encrypt(d.bankAccountNumber);
+
+    return this.db.tx(async (c) => {
+      const dupe = await c.query(`SELECT 1 FROM pharmacists WHERE registration_number=$1`, [d.pharmacistRegistrationNumber]);
+      if (dupe.rowCount) throw new ConflictException('This pharmacist registration number is already registered');
+      const ph = await c.query(
+        `INSERT INTO pharmacies (name, owner_user_id, owner_name, contact_number, contact_email, address_line, locality, pincode, location,
+            delivery_radius_m, opens_at, closes_at, gstin, bank_account_enc, bank_ifsc, verification_status, accepting_orders)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($10,$9),4326)::geography,$11,$12,$13,$14,$15,$16,'submitted',false)
+         RETURNING id`,
+        [d.pharmacyName, userId, d.ownerName, `+91${d.contactNumber}`, d.contactEmail.toLowerCase(), d.addressLine, d.locality ?? null, d.pincode,
+         d.lat, d.lng, d.deliveryRadiusM, d.opensAt, d.closesAt, d.gstin ?? null, bankEnc, d.bankIfsc]);
+      const id = ph.rows[0].id;
+      await c.query(`INSERT INTO pharmacy_licences (pharmacy_id, licence_number, valid_until) VALUES ($1,$2,$3)`, [id, d.drugLicenceNumber, d.drugLicenceValidUntil]);
+      await c.query(`INSERT INTO pharmacists (pharmacy_id, user_id, name, registration_number) VALUES ($1,$2,$3,$4)`, [id, userId, d.pharmacistName, d.pharmacistRegistrationNumber]);
+      await c.query(`INSERT INTO pharmacy_staff (pharmacy_id, user_id, staff_role) VALUES ($1,$2,'owner')`, [id, userId]);
+      await c.query(`UPDATE users SET role='pharmacy_owner' WHERE id=$1 AND role='customer'`, [userId]);
+      await c.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'pharmacy.register','pharmacy',$2)`, [userId, id]);
+      return { id, status: 'submitted' };
+    });
+  }
+
+  async uploadDocument(userId: string, kind: string, file?: UploadedFileInfo) {
+    const m = await this.membership(userId, ['owner']);
+    if (!DOC_KINDS.includes(kind)) throw new BadRequestException('Unknown document type');
+    if (!file) throw new BadRequestException('No file uploaded');
+    const type = sniffMime(file.buffer);
+    if (!type) throw new BadRequestException('Only PDF, JPG or PNG files are accepted');
+    if (['suspended', 'rejected'].includes(m.status)) throw new ForbiddenException('Documents cannot be changed for this application');
+    const key = await this.storage.save(file.buffer, type.ext);
+    const row = await this.db.one(
+      `INSERT INTO pharmacy_documents (pharmacy_id, kind, storage_key, original_name, mime, size_bytes, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, kind, original_name AS "originalName", created_at AS "createdAt"`,
+      [m.pharmacyId, kind, key, file.originalname.slice(0, 120), type.mime, file.size, userId]);
+    // Documents resubmitted after a request move the application back into review.
+    await this.db.query(`UPDATE pharmacies SET verification_status='under_verification' WHERE id=$1 AND verification_status='additional_documents_required'`, [m.pharmacyId]);
+    return row;
+  }
+
+  async me(userId: string) {
+    const m = await this.membership(userId);
+    const ph = await this.db.one(
+      `SELECT id, name, locality, pincode, verification_status AS "status", review_note AS "reviewNote", accepting_orders AS "acceptingOrders",
+              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", is_demo AS "isDemo"
+         FROM pharmacies WHERE id=$1`, [m.pharmacyId]);
+    const documents = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt" FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
+    return { pharmacy: ph, staffRole: m.staffRole, documents };
+  }
+
+  async overview(userId: string) {
+    const m = await this.membership(userId);
+    const s = await this.db.one<any>(
+      `SELECT count(*) FILTER (WHERE is_available AND quantity > 0)::int AS available,
+              count(*) FILTER (WHERE quantity > 0 AND quantity <= 10)::int AS low_stock,
+              count(*) FILTER (WHERE quantity = 0)::int AS out_of_stock
+         FROM pharmacy_inventory WHERE pharmacy_id=$1`, [m.pharmacyId]);
+    const exp = await this.db.one<any>(
+      `SELECT count(DISTINCT i.id)::int AS n FROM medicine_batches b JOIN pharmacy_inventory i ON i.id=b.inventory_id
+        WHERE i.pharmacy_id=$1 AND b.quantity > 0 AND b.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 60`, [m.pharmacyId]);
+    return { availableProducts: s.available, lowStock: s.low_stock, outOfStock: s.out_of_stock, expiringWithin60Days: exp.n };
+  }
+
+  catalogue(q = '') {
+    const term = q.trim().slice(0, 60);
+    return this.db.query(
+      `SELECT id, name, brand, generic_name AS "genericName", strength, pack_size AS "packSize", requires_prescription AS "requiresPrescription"
+         FROM medicines WHERE is_active AND ($1 = '' OR name ILIKE '%'||$1||'%' OR generic_name ILIKE '%'||$1||'%') ORDER BY name LIMIT 30`, [term]);
+  }
+
+  inventory(pharmacyId: string, q = '') {
+    return this.db.query(
+      `SELECT i.id, m.id AS "medicineId", m.name, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription",
+              i.mrp_paise AS "mrpPaise", i.selling_price_paise AS "sellingPricePaise", i.quantity, i.reserved_quantity AS "reserved", i.is_available AS "isAvailable",
+              (SELECT min(b.expiry_date)::text FROM medicine_batches b WHERE b.inventory_id=i.id AND b.quantity>0) AS "nearestExpiry"
+         FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id
+        WHERE i.pharmacy_id=$1 AND ($2='' OR m.name ILIKE '%'||$2||'%') ORDER BY m.name LIMIT 200`, [pharmacyId, q.trim().slice(0, 60)]);
+  }
+
+  private checkPrices(mrp: number, price: number) {
+    if (price > mrp) throw new BadRequestException('Selling price cannot exceed MRP');
+  }
+
+  private async setStock(c: PoolClient, inventoryId: string, newQty: number, reason: string, actor: string) {
+    const cur = await c.query(`SELECT quantity, reserved_quantity FROM pharmacy_inventory WHERE id=$1 FOR UPDATE`, [inventoryId]);
+    const { quantity, reserved_quantity } = cur.rows[0];
+    if (newQty < reserved_quantity) throw new BadRequestException(`Stock cannot go below ${reserved_quantity} units reserved for open orders`);
+    if (newQty === quantity) return;
+    await c.query(`UPDATE pharmacy_inventory SET quantity=$2 WHERE id=$1`, [inventoryId, newQty]);
+    await c.query(`INSERT INTO stock_adjustments (inventory_id, delta, quantity_after, reason, actor_user_id) VALUES ($1,$2,$3,$4,$5)`, [inventoryId, newQty - quantity, newQty, reason, actor]);
+  }
+
+  private async upsertItem(c: PoolClient, pharmacyId: string, d: AddInventoryDto, actor: string) {
+    this.checkPrices(d.mrp, d.sellingPrice);
+    if (d.expiryDate && d.expiryDate <= todayIso()) throw new BadRequestException('Expired products cannot be listed');
+    if (!!d.batchNumber !== !!d.expiryDate) throw new BadRequestException('Batch number and expiry date must be given together');
+    const med = await c.query(`SELECT 1 FROM medicines WHERE id=$1 AND is_active`, [d.medicineId]);
+    if (!med.rowCount) throw new NotFoundException('Medicine is not in the catalogue');
+    const inv = await c.query(
+      `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, mrp_paise, selling_price_paise, quantity)
+       VALUES ($1,$2,$3,$4,0) ON CONFLICT (pharmacy_id, medicine_id) DO UPDATE SET mrp_paise=EXCLUDED.mrp_paise, selling_price_paise=EXCLUDED.selling_price_paise
+       RETURNING id`, [pharmacyId, d.medicineId, paise(d.mrp), paise(d.sellingPrice)]);
+    const id = inv.rows[0].id;
+    if (d.batchNumber) {
+      await c.query(
+        `INSERT INTO medicine_batches (inventory_id, batch_number, expiry_date, quantity) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (inventory_id, batch_number) DO UPDATE SET expiry_date=EXCLUDED.expiry_date, quantity=EXCLUDED.quantity`, [id, d.batchNumber, d.expiryDate, d.quantity]);
+    }
+    await this.setStock(c, id, d.quantity, 'Inventory entry', actor);
+    return id as string;
+  }
+
+  async addItem(userId: string, d: AddInventoryDto) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    const id = await this.db.tx((c) => this.upsertItem(c, m.pharmacyId, d, userId));
+    return { id };
+  }
+
+  async updateItem(userId: string, id: string, d: UpdateInventoryDto) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    const cur = await this.db.one<any>(`SELECT mrp_paise, selling_price_paise FROM pharmacy_inventory WHERE id=$1 AND pharmacy_id=$2`, [id, m.pharmacyId]);
+    if (!cur) throw new NotFoundException();
+    const mrp = d.mrp !== undefined ? paise(d.mrp) : cur.mrp_paise;
+    const price = d.sellingPrice !== undefined ? paise(d.sellingPrice) : cur.selling_price_paise;
+    this.checkPrices(mrp, price);
+    await this.db.query(`UPDATE pharmacy_inventory SET mrp_paise=$2, selling_price_paise=$3, is_available=COALESCE($4,is_available) WHERE id=$1`, [id, mrp, price, d.isAvailable ?? null]);
+    return { ok: true };
+  }
+
+  async adjust(userId: string, id: string, d: AdjustStockDto) {
+    const m = await this.membership(userId); // all staff may correct stock
+    if (d.delta === 0) throw new BadRequestException('Adjustment cannot be zero');
+    return this.db.tx(async (c) => {
+      const cur = await c.query(`SELECT quantity FROM pharmacy_inventory WHERE id=$1 AND pharmacy_id=$2 FOR UPDATE`, [id, m.pharmacyId]);
+      if (!cur.rowCount) throw new NotFoundException();
+      const next = cur.rows[0].quantity + d.delta;
+      if (next < 0) throw new BadRequestException('Stock cannot be negative');
+      await this.setStock(c, id, next, d.reason, userId);
+      return { quantity: next };
+    });
+  }
+
+  async history(userId: string, id: string) {
+    const m = await this.membership(userId);
+    return this.db.query(
+      `SELECT a.delta, a.quantity_after AS "quantityAfter", a.reason, a.created_at AS "createdAt"
+         FROM stock_adjustments a JOIN pharmacy_inventory i ON i.id=a.inventory_id WHERE a.inventory_id=$1 AND i.pharmacy_id=$2 ORDER BY a.created_at DESC LIMIT 50`, [id, m.pharmacyId]);
+  }
+
+  async setAccepting(userId: string, accepting: boolean) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    if (accepting && m.status !== 'approved') throw new ForbiddenException('Only approved pharmacies can accept orders');
+    await this.db.query(`UPDATE pharmacies SET accepting_orders=$2 WHERE id=$1`, [m.pharmacyId, accepting]);
+    return { acceptingOrders: accepting };
+  }
+
+  async exportCsv(userId: string) {
+    const m = await this.membership(userId);
+    const rows = await this.db.query(
+      `SELECT m.name, COALESCE(m.strength,'') strength, COALESCE(m.pack_size,'') pack_size, i.mrp_paise/100.0 mrp, i.selling_price_paise/100.0 selling_price, i.quantity
+         FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.pharmacy_id=$1 ORDER BY m.name`, [m.pharmacyId]);
+    const esc = (v: any) => `"${String(v).replace(/"/g, '""')}"`;
+    return ['name,strength,pack_size,mrp,selling_price,quantity,batch_number,expiry_date', ...rows.map((r) => [r.name, r.strength, r.pack_size, r.mrp, r.selling_price, r.quantity, '', ''].map(esc).join(','))].join('\n');
+  }
+
+  /** Rows are matched to the admin-managed catalogue; unknown medicines are reported, never auto-created. */
+  async importCsv(userId: string, csv: string) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    let records: any[];
+    try { records = parse(csv, { columns: (h: string[]) => h.map((x) => x.trim().toLowerCase()), skip_empty_lines: true, trim: true, bom: true }); }
+    catch { throw new BadRequestException('Could not read the CSV file'); }
+    if (records.length > 2000) throw new BadRequestException('Import at most 2000 rows at a time');
+    const errors: { row: number; message: string }[] = [];
+    let imported = 0;
+    for (const [i, r] of records.entries()) {
+      const row = i + 2;
+      try {
+        const med = await this.db.one<any>(
+          `SELECT id FROM medicines WHERE is_active AND lower(name)=lower($1) AND ($2='' OR lower(COALESCE(strength,''))=lower($2)) AND ($3='' OR lower(COALESCE(pack_size,''))=lower($3))`,
+          [r.name ?? '', r.strength ?? '', r.pack_size ?? '']);
+        if (!med) throw new BadRequestException(`"${r.name}" was not found in the catalogue`);
+        const dto = Object.assign(new AddInventoryDto(), {
+          medicineId: med.id, mrp: Number(r.mrp), sellingPrice: Number(r.selling_price), quantity: Number(r.quantity),
+          batchNumber: r.batch_number || undefined, expiryDate: r.expiry_date || undefined,
+        });
+        if (![dto.mrp, dto.sellingPrice, dto.quantity].every(Number.isFinite) || dto.mrp <= 0 || dto.sellingPrice <= 0 || !Number.isInteger(dto.quantity) || dto.quantity < 0) throw new BadRequestException('mrp, selling_price and quantity must be valid numbers');
+        await this.db.tx((c) => this.upsertItem(c, m.pharmacyId, dto, userId));
+        imported++;
+      } catch (e: any) { errors.push({ row, message: e.message ?? 'Invalid row' }); }
+    }
+    return { imported, errors };
+  }
+}

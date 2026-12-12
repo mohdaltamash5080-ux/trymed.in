@@ -1,0 +1,21 @@
+FROM node:22-slim AS build
+WORKDIR /app
+COPY apps/api/package*.json ./
+RUN npm ci
+COPY apps/api/ ./
+COPY db/ ./db/
+RUN npx nest build && npm prune --omit=dev
+
+FROM node:22-slim
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/db ./db
+COPY --from=build /app/package.json ./
+RUN mkdir -p /data/private && chown -R node:node /data
+USER node
+EXPOSE 4000
+# RUN_MIGRATIONS=1 applies pending migrations before starting (used on Render).
+CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = \"1\" ]; then node scripts/migrate.js || exit 1; fi; exec node dist/main.js"]

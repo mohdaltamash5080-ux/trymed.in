@@ -1,0 +1,43 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { io } from 'socket.io-client';
+import { Bike, KeyRound } from 'lucide-react';
+import { api } from '@/lib/api';
+import { TrackMap } from './TrackMap';
+
+export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus?: () => void }) {
+  const [t, setT] = useState<any>(null); const [live, setLive] = useState(false);
+  const load = useCallback(() => api(`/orders/${orderId}/tracking`).then(setT).catch(() => {}), [orderId]);
+  useEffect(() => {
+    load();
+    const poll = setInterval(load, 10000); // fallback when the live connection is unavailable
+    // Live socket only where one is reachable on the same site (NEXT_PUBLIC_WS_URL). Hosts that cannot proxy WebSockets
+    // (e.g. Vercel in front of a separate API host) leave it unset and tracking refreshes by polling instead.
+    const wsUrl = process.env.NEXT_PUBLIC_WS_URL || (process.env.NODE_ENV !== 'production' ? 'http://localhost:4000' : '');
+    if (!wsUrl) return () => clearInterval(poll);
+    const s = io(`${wsUrl}/live`, { withCredentials: true, transports: ['websocket', 'polling'] });
+    s.on('connect', () => { setLive(true); s.emit('watch', orderId); });
+    s.on('disconnect', () => setLive(false));
+    s.on('location', (p: any) => setT((cur: any) => cur && { ...cur, partner: cur.partner && { ...cur.partner, lat: p.lat, lng: p.lng, updatedAt: p.at } }));
+    s.on('status', () => { load(); onStatus?.(); });
+    return () => { clearInterval(poll); s.close(); };
+  }, [orderId, load, onStatus]);
+  if (!t || !t.partner) return null;
+  const p = t.partner;
+  return (
+    <section className="card space-y-3 p-4" aria-label="Delivery tracking">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-bold"><Bike size={18} className="text-brand" /> {p.firstName} is delivering your order</h2>
+        <span className="text-xs text-muted">{live ? 'Live' : 'Updating every 10 seconds'}</span>
+      </div>
+      {t.etaMinutes != null && <p className="text-sm"><b className="text-accent-text">About {t.etaMinutes} min</b> <span className="text-muted">· estimate from the partner's last position, not a guarantee</span></p>}
+      {p.lat != null ? <TrackMap pharmacy={t.pharmacy} drop={t.drop} partner={{ lat: p.lat, lng: p.lng }} /> : <p className="text-sm text-muted">Waiting for the partner's location.</p>}
+      {t.deliveryCode && (
+        <div className="rounded border border-brand/30 bg-brand-mint p-3">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-brand"><KeyRound size={16} /> Delivery code</p>
+          <p className="text-2xl font-extrabold tracking-[0.3em]">{t.deliveryCode}</p>
+          <p className="text-xs text-muted">Tell this code to the partner only when you have your medicines in hand. Never share it earlier or over a call.</p>
+        </div>)}
+    </section>
+  );
+}

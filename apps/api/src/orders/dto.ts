@@ -1,0 +1,22 @@
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+
+export class CartLineDto {
+  @IsUUID() medicineId: string;
+  @Type(() => Number) @IsInt() @Min(1) @Max(10) quantity: number;
+}
+
+export class CheckoutDto {
+  @IsUUID() addressId: string;
+  @IsOptional() @IsUUID() pharmacyId?: string;           // required for cart checkout
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => CartLineDto) items?: CartLineDto[];
+  @IsOptional() @IsUUID() quotationId?: string;           // prescription checkout
+  @IsIn(['cod', 'online']) paymentMethod: string;
+  @IsOptional() @IsString() @MaxLength(64) idempotencyKey?: string;
+}
+
+export class CancelDto { @IsOptional() @IsString() @MaxLength(300) reason?: string; }
+export class OrderActionDto {
+  @IsIn(['accept', 'reject', 'packing', 'ready']) action: string;
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+}

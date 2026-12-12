@@ -1,0 +1,15 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
+import { dateTime, rupees } from '@/lib/format';
+import { useRequireAuth } from '@/lib/useRequireAuth';
+
+export default function PartnerSettlements() {
+  const { user } = useRequireAuth(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState('');
+  useEffect(() => { if (user) api('/partner/settlements').then(setRows).catch((e) => setErr(e instanceof ApiError && e.status === 403 ? 'Only a pharmacy owner can view settlements.' : e.message)); }, [user]);
+  if (!user || !rows) return err ? <p role="alert" className="card p-5 text-danger">{err}</p> : <div className="skeleton h-40" />;
+  return (
+    <div className="space-y-3"><h1 className="text-lg font-bold">Settlements</h1>
+      {rows.length === 0 ? <p className="card p-4 text-sm text-muted">No settlements yet. They appear after the platform settles your delivered orders.</p> : <ul className="space-y-2">{rows.map((s) => <li key={s.id} className="card p-3 text-sm"><b>Up to {s.periodEnd.slice(0, 10)}</b> · {s.orderCount} orders · <b>{s.status === 'paid' ? 'Paid' : 'Pending payment'}</b><br /><span className="text-muted">Items {rupees(Number(s.grossPaise))} − commission {rupees(Number(s.commissionPaise))} ({s.commissionBps / 100}%) = <b className="text-charcoal">{rupees(Number(s.netPaise))}</b>{s.paymentReference && ` · ref ${s.paymentReference}`} · {dateTime(s.createdAt)}</span></li>)}</ul>}</div>
+  );
+}
