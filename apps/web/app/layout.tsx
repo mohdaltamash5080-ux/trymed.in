@@ -16,7 +16,8 @@ export const metadata: Metadata = {
   description: 'Order medicines and healthcare products from licensed pharmacies near you.',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'TRYMED', statusBarStyle: 'default' },
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+  // The ?v= part makes browsers fetch the new logo instead of showing a remembered copy of the old icon.
+  icons: { icon: [{ url: '/icons/icon-192.png?v=2', sizes: '192x192', type: 'image/png' }, { url: '/icon.svg?v=2', type: 'image/svg+xml' }], apple: '/icons/apple-touch-icon.png?v=2' },
 };
 export const viewport: Viewport = { themeColor: '#146C43', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 

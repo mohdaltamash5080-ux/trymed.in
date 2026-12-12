@@ -2,7 +2,7 @@
  * Deliberately small: it makes the site installable, shows an offline page when there is no network,
  * caches static build assets, and shows push notifications. It NEVER caches pages, API responses or
  * anything personal (orders, prescriptions, addresses), so stale or private data cannot be served from it. */
-const VERSION = 'trymed-v1';
+const VERSION = 'trymed-v2';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])).then(() => self.skipWaiting())); });
