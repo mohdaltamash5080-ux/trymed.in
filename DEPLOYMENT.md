@@ -120,3 +120,7 @@ Fast2SMS says new accounts get a free ₹50 credit for **Quick SMS**. To try mob
 [android-sms-gateway](https://github.com/capcom6/android-sms-gateway) in Cloud Server mode: install the APK from its Releases page, switch on Cloud Server, start the service, and set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` (optional `SMS_GATEWAY_URL` for a private server). The phone must stay on, charged and online, carriers may throttle or block app-sent texts from a normal SIM, so use it only for a pilot.
 
 If both are configured, `SMS_PROVIDER` (`fast2sms` or `sms-gate`) picks one; the default is Fast2SMS. `SMS_MAX_PER_HOUR` (default 60) caps total codes per hour. A failed send returns a friendly 503 that mentions email sign-in, and the code is never logged.
+
+
+## Medicine name list
+The API image contains `db/data/indian_medicine_data.csv.gz` (MIT licence, attribution in `db/data/`). To load it into the catalogue set `IMPORT_MEDICINES=1` on the API service and redeploy: it runs in the background after the migrations, takes a minute or two, and adds roughly 170 MB to the database (check your plan's disk limit first). It is safe to repeat, so remove the variable afterwards. Imported medicines are all prescription-only; an admin can mark genuinely over-the-counter ones in the catalogue.

@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
-interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; alreadyListed: boolean }
+interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; alreadyListed: boolean; manufacturer?: string | null; requiresColdChain?: boolean; referencePricePaise?: number | null }
 interface Item { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; sellingPricePaise: number; quantity: number; reserved: number; isAvailable: boolean; nearestExpiry: string | null }
 
 export default function Inventory() {
@@ -14,7 +14,7 @@ export default function Inventory() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adding, setAdding] = useState(false); const [cat, setCat] = useState<Cat[]>([]); const [cq, setCq] = useState('');
-  const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState(''); const [price, setPrice] = useState('');
+  const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState(''); const [price, setPrice] = useState(''); const [mrp, setMrp] = useState('');
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
 
@@ -30,13 +30,15 @@ export default function Inventory() {
     act(() => api(`/partner/inventory/${i.id}/adjust`, { method: 'POST', body: JSON.stringify({ delta, reason }) }), 'Stock updated');
   };
   const changePrice = (i: Item) => {
-    const p = prompt(`New price in ₹ for ${i.name} (now ${rupees(i.sellingPricePaise)}):`, String(i.sellingPricePaise / 100)); if (!p) return;
-    const n = Number(p); if (!Number.isFinite(n) || n <= 0) return setMsg({ ok: false, text: 'Enter a price above zero' });
-    act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ price: n }) }), 'Price updated');
+    const mp = prompt(`MRP printed on the pack, in ₹, for ${i.name} (now ${rupees(i.mrpPaise)}):`, String(i.mrpPaise / 100)); if (!mp) return;
+    const p = prompt(`Your selling price in ₹ (now ${rupees(i.sellingPricePaise)}). It cannot be above the MRP:`, String(i.sellingPricePaise / 100)); if (!p) return;
+    const m = Number(mp), n = Number(p); if (!Number.isFinite(m) || !Number.isFinite(n) || m <= 0 || n <= 0) return setMsg({ ok: false, text: 'Enter prices above zero' });
+    if (n > m) return setMsg({ ok: false, text: 'Your selling price cannot be higher than the MRP' });
+    act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ mrp: m, price: n }) }), 'Prices updated');
   };
-  const submitAdd = (e: React.FormEvent) => { e.preventDefault(); if (!pick) return; act(async () => {
-    await api('/partner/inventory', { method: 'POST', body: JSON.stringify({ medicineId: pick.id, price: Number(price), quantity: Number(qty) }) });
-    setPick(null); setQty(''); setPrice(''); setCq('');
+  const submitAdd = (e: React.FormEvent) => { e.preventDefault(); if (!pick) return; if (Number(price) > Number(mrp)) return setMsg({ ok: false, text: 'Your selling price cannot be higher than the MRP' }); act(async () => {
+    await api('/partner/inventory', { method: 'POST', body: JSON.stringify({ medicineId: pick.id, mrp: Number(mrp), price: Number(price), quantity: Number(qty) }) });
+    setPick(null); setQty(''); setPrice(''); setMrp(''); setCq('');
   }, `${pick.name} added to your products`); };
   const importFile = async (f?: File) => { if (!f) return; const csv = await f.text();
     setImportErrors([]); try { const r = await api('/partner/inventory-import', { method: 'POST', body: JSON.stringify({ csv }) }); setImportErrors(r.errors); setMsg({ ok: r.errors.length === 0, text: `Imported ${r.imported} row(s)${r.errors.length ? `, ${r.errors.length} skipped` : ''}` }); load(); } catch (e: any) { setMsg({ ok: false, text: e.message }); } };
@@ -60,19 +62,20 @@ export default function Inventory() {
         <div className="card space-y-3 p-4">
           <div><label htmlFor="cq" className="text-sm font-medium">Search the TRYMED catalogue</label>
             <input id="cq" className="input mt-1" value={cq} onChange={(e) => { setCq(e.target.value); setPick(null); }} placeholder="Type a medicine or product name, e.g. Dolo" autoComplete="off" />
-            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You set your own price and quantity. Products missing from the catalogue are added by TRYMED admins.</p></div>
+            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You enter the MRP from your pack, your selling price and how many you have. Products missing from the catalogue are added by TRYMED admins.</p></div>
           {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found. TRYMED admins add new products to the catalogue.</p> : (
             <ul className="divide-y divide-line rounded border border-line">
               {cat.map((m) => (
-                <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); setPrice(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
-                  <span><b>{m.name}</b>{m.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}<span className="block text-xs text-muted">{[m.strength && m.strength !== '-' ? m.strength : null, m.packSize].filter(Boolean).join(' · ')}</span></span>
+                <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); setPrice(''); setMrp(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
+                  <span><b>{m.name}</b>{m.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}<span className="block text-xs text-muted">{[m.manufacturer, m.strength && m.strength !== '-' ? m.strength : null, m.packSize].filter(Boolean).join(' · ')}</span></span>
                   <span className="shrink-0 text-right text-xs text-muted">{m.alreadyListed ? 'In your list' : 'Select'}</span></button></li>
               ))}
             </ul>))}
           {pick && (
             <form onSubmit={submitAdd} className="flex flex-wrap items-end gap-3 rounded border border-brand/30 bg-brand-mint p-3">
-              <div className="min-w-[10rem] flex-1"><div className="font-semibold">{pick.name}</div><div className="text-xs text-muted">{[pick.strength && pick.strength !== '-' ? pick.strength : null, pick.packSize].filter(Boolean).join(' · ')}</div></div>
-              <div><label htmlFor="price" className="text-sm font-medium">Your price (₹)</label><input id="price" className="input mt-1 w-32" type="number" inputMode="decimal" min={0.01} step="0.01" required autoFocus value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+              <div className="min-w-[10rem] flex-1"><div className="font-semibold">{pick.name}</div><div className="text-xs text-muted">{[pick.manufacturer, pick.strength && pick.strength !== '-' ? pick.strength : null, pick.packSize].filter(Boolean).join(' · ')}</div>{pick.requiresPrescription && <div className="mt-1 text-xs text-muted">Prescription only. Customers can order it only with a verified prescription.</div>}{pick.requiresColdChain && <div className="mt-1 text-xs text-accent-text">Needs cold storage, so it cannot be delivered yet. You can still list it.</div>}</div>
+              <div><label htmlFor="mrp" className="text-sm font-medium">MRP on the pack (₹)</label><input id="mrp" className="input mt-1 w-32" type="number" inputMode="decimal" min={0.01} step="0.01" required autoFocus value={mrp} onChange={(e) => setMrp(e.target.value)} />{pick.referencePricePaise ? <span className="mt-1 block text-[11px] text-muted">List price {rupees(pick.referencePricePaise)}. Check your pack.</span> : null}</div>
+              <div><label htmlFor="price" className="text-sm font-medium">Your selling price (₹)</label><input id="price" className="input mt-1 w-32" type="number" inputMode="decimal" min={0.01} step="0.01" required value={price} onChange={(e) => setPrice(e.target.value)} /></div>
               <div><label htmlFor="qty" className="text-sm font-medium">How many do you have?</label><input id="qty" className="input mt-1 w-36" type="number" inputMode="numeric" min={0} max={100000} step={1} required value={qty} onChange={(e) => setQty(e.target.value)} /></div>
               <button className="btn-primary">Add to my products</button>
               <button type="button" className="btn-outline" onClick={() => setPick(null)}>Change</button>
@@ -90,7 +93,7 @@ export default function Inventory() {
               : items.map((i) => (
                 <tr key={i.id}>
                   <td className="p-3"><div className="font-semibold">{i.name}{i.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}</div><div className="text-xs text-muted">{[i.strength !== '-' ? i.strength : null, i.packSize].filter(Boolean).join(' · ')}</div></td>
-                  <td className="font-bold">{rupees(i.sellingPricePaise)}</td>
+                  <td className="font-bold">{rupees(i.sellingPricePaise)}{i.mrpPaise > i.sellingPricePaise && <span className="block text-xs font-normal text-muted">MRP <s>{rupees(i.mrpPaise)}</s></span>}</td>
                   <td><span className={i.quantity === 0 ? 'font-bold text-danger' : i.quantity <= 10 ? 'font-bold text-accent-text' : ''}>{i.quantity}</span>{i.reserved > 0 && <span className="text-xs text-muted"> ({i.reserved} reserved)</span>}</td>
                   <td>{i.isAvailable ? 'Listed' : 'Hidden'}</td>
                   <td className="space-x-2 whitespace-nowrap pr-3 text-right">

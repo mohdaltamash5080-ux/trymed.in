@@ -94,9 +94,9 @@ export class PartnerService {
     const { pharmacyId } = await this.membership(userId);
     const term = q.trim().slice(0, 60);
     return this.db.query(
-      `SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription",
+      `SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.manufacturer, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription", m.requires_cold_chain AS "requiresColdChain", m.reference_price_paise AS "referencePricePaise",
               EXISTS (SELECT 1 FROM pharmacy_inventory i WHERE i.medicine_id=m.id AND i.pharmacy_id=$2) AS "alreadyListed"
-         FROM medicines m WHERE m.is_active AND ($1 = '' OR m.name ILIKE '%'||$1||'%' OR m.generic_name ILIKE '%'||$1||'%' OR m.brand ILIKE '%'||$1||'%') ORDER BY m.name LIMIT 30`, [term, pharmacyId]);
+         FROM medicines m WHERE m.is_active AND ($1 = '' OR m.name ILIKE '%'||$1||'%' OR m.generic_name ILIKE '%'||$1||'%' OR m.brand ILIKE '%'||$1||'%') ORDER BY (m.name ILIKE $1||'%') DESC, m.name LIMIT 30`, [term, pharmacyId]);
   }
 
   inventory(pharmacyId: string, q = '') {
@@ -120,11 +120,12 @@ export class PartnerService {
   private async upsertItem(c: PoolClient, pharmacyId: string, d: AddInventoryDto, actor: string) {
     const med = await c.query(`SELECT 1 FROM medicines WHERE id=$1 AND is_active`, [d.medicineId]);
     if (!med.rowCount) throw new NotFoundException('Medicine is not in the catalogue');
-    const price = Math.round(d.price * 100);
+    const price = Math.round(d.price * 100), mrp = Math.round(d.mrp * 100);
+    if (price > mrp) throw new BadRequestException('Your selling price cannot be higher than the MRP printed on the pack');
     const inv = await c.query(
       `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, mrp_paise, selling_price_paise, quantity)
-       VALUES ($1,$2,$3,$3,0) ON CONFLICT (pharmacy_id, medicine_id) DO UPDATE SET mrp_paise=EXCLUDED.mrp_paise, selling_price_paise=EXCLUDED.selling_price_paise
-       RETURNING id`, [pharmacyId, d.medicineId, price]);
+       VALUES ($1,$2,$3,$4,0) ON CONFLICT (pharmacy_id, medicine_id) DO UPDATE SET mrp_paise=EXCLUDED.mrp_paise, selling_price_paise=EXCLUDED.selling_price_paise
+       RETURNING id`, [pharmacyId, d.medicineId, mrp, price]);
     const id = inv.rows[0].id;
     await this.setStock(c, id, d.quantity, 'Inventory entry', actor);
     return id as string;
@@ -138,11 +139,13 @@ export class PartnerService {
 
   async updateItem(userId: string, id: string, d: UpdateInventoryDto) {
     const m = await this.membership(userId, ['owner', 'pharmacist']);
-    const price = d.price !== undefined ? Math.round(d.price * 100) : null;
-    const r = await this.db.one(
-      `UPDATE pharmacy_inventory SET is_available=COALESCE($3,is_available), mrp_paise=COALESCE($4,mrp_paise), selling_price_paise=COALESCE($4,selling_price_paise)
-        WHERE id=$1 AND pharmacy_id=$2 RETURNING id`, [id, m.pharmacyId, d.isAvailable ?? null, price]);
-    if (!r) throw new NotFoundException();
+    const price = d.price !== undefined ? Math.round(d.price * 100) : null, mrp = d.mrp !== undefined ? Math.round(d.mrp * 100) : null;
+    const cur = await this.db.one<any>(`SELECT mrp_paise, selling_price_paise FROM pharmacy_inventory WHERE id=$1 AND pharmacy_id=$2`, [id, m.pharmacyId]);
+    if (!cur) throw new NotFoundException();
+    if ((price ?? cur.selling_price_paise) > (mrp ?? cur.mrp_paise)) throw new BadRequestException('Your selling price cannot be higher than the MRP printed on the pack');
+    await this.db.one(
+      `UPDATE pharmacy_inventory SET is_available=COALESCE($3,is_available), mrp_paise=COALESCE($5,mrp_paise), selling_price_paise=COALESCE($4,selling_price_paise)
+        WHERE id=$1 AND pharmacy_id=$2 RETURNING id`, [id, m.pharmacyId, d.isAvailable ?? null, price, mrp]);
     return { ok: true };
   }
 
@@ -211,10 +214,10 @@ export class PartnerService {
   async exportCsv(userId: string) {
     const m = await this.membership(userId);
     const rows = await this.db.query(
-      `SELECT m.name, COALESCE(m.strength,'') strength, COALESCE(m.pack_size,'') pack_size, i.selling_price_paise/100.0 price, i.quantity
+      `SELECT m.name, COALESCE(m.strength,'') strength, COALESCE(m.pack_size,'') pack_size, i.mrp_paise/100.0 mrp, i.selling_price_paise/100.0 price, i.quantity
          FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.pharmacy_id=$1 ORDER BY m.name`, [m.pharmacyId]);
     const esc = (v: any) => `"${String(v).replace(/"/g, '""')}"`;
-    return ['name,strength,pack_size,price,quantity', ...rows.map((r) => [r.name, r.strength, r.pack_size, r.price, r.quantity].map(esc).join(','))].join('\n');
+    return ['name,strength,pack_size,mrp,price,quantity', ...rows.map((r) => [r.name, r.strength, r.pack_size, r.mrp, r.price, r.quantity].map(esc).join(','))].join('\n');
   }
 
   /** Rows are matched to the admin-managed catalogue; unknown medicines are reported, never auto-created. */
@@ -234,9 +237,9 @@ export class PartnerService {
           [r.name ?? '', r.strength ?? '', r.pack_size ?? '']);
         if (!med) throw new BadRequestException(`"${r.name}" was not found in the catalogue`);
         const dto = Object.assign(new AddInventoryDto(), {
-          medicineId: med.id, price: Number(r.price), quantity: Number(r.quantity),
+          medicineId: med.id, price: Number(r.price), mrp: r.mrp !== undefined && r.mrp !== '' ? Number(r.mrp) : Number(r.price), quantity: Number(r.quantity),
         });
-        if (!Number.isFinite(dto.price) || dto.price <= 0 || !Number.isInteger(dto.quantity) || dto.quantity < 0) throw new BadRequestException('price must be a number above zero and quantity a whole number');
+        if (!Number.isFinite(dto.mrp) || dto.mrp <= 0 || !Number.isFinite(dto.price) || dto.price <= 0 || !Number.isInteger(dto.quantity) || dto.quantity < 0) throw new BadRequestException('mrp and price must be numbers above zero (price cannot exceed mrp) and quantity a whole number');
         await this.db.tx((c) => this.upsertItem(c, m.pharmacyId, dto, userId));
         imported++;
       } catch (e: any) { errors.push({ row, message: e.message ?? 'Invalid row' }); }

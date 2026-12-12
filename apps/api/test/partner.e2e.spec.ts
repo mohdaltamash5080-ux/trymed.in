@@ -101,7 +101,7 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
 
   it('approved pharmacy with stock appears to customers; suspension removes it', async () => {
     const med = await db.one<any>(`SELECT id FROM medicines WHERE name='Paracetamol Tablets'`);
-    await applicant.post('/partner/inventory').send({ medicineId: med.id, price: 27, quantity: 25 }).expect(201);
+    await applicant.post('/partner/inventory').send({ medicineId: med.id, mrp: 30, price: 27, quantity: 25 }).expect(201);
     let near = await request(http()).get('/pharmacies/nearby?lat=28.5555&lng=77.2755').expect(200);
     expect(near.body.pharmacies.map((p: any) => p.id)).toContain(pharmacyId);
     const admin = await adminAgent(app);
@@ -118,13 +118,19 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
       const mine = `(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`;
       const before = await db.one<any>(`SELECT quantity, selling_price_paise p, mrp_paise m FROM pharmacy_inventory WHERE medicine_id=$1 AND pharmacy_id=${mine}`, [medId]);
       await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7 }).expect(400); // price is required
-      await owner.post('/partner/inventory').send({ medicineId: medId, price: 0, quantity: 7 }).expect(400);
-      await owner.post('/partner/inventory').send({ medicineId: medId, price: 44.5, quantity: 7 }).expect(201);
+      await owner.post('/partner/inventory').send({ medicineId: medId, price: 40, quantity: 7 }).expect(400); // MRP is required
+      await owner.post('/partner/inventory').send({ medicineId: medId, mrp: 50, price: 0, quantity: 7 }).expect(400);
+      const over = await owner.post('/partner/inventory').send({ medicineId: medId, mrp: 40, price: 44.5, quantity: 7 }).expect(400); // selling above MRP is refused
+      expect(over.body.message).toMatch(/cannot be higher than the MRP/);
+      await owner.post('/partner/inventory').send({ medicineId: medId, mrp: 50, price: 44.5, quantity: 7 }).expect(201);
       let row = (await owner.get('/partner/inventory?q=Ibuprofen').expect(200)).body[0];
-      expect(row.sellingPricePaise).toBe(4450); expect(row.quantity).toBe(7);
+      expect(row.sellingPricePaise).toBe(4450); expect(row.mrpPaise).toBe(5000); expect(row.quantity).toBe(7);
       await owner.patch(`/partner/inventory/${row.id}`).send({ price: 40 }).expect(200);
+      await owner.patch(`/partner/inventory/${row.id}`).send({ price: 60 }).expect(400); // would exceed the stored MRP of 50
+      await owner.patch(`/partner/inventory/${row.id}`).send({ mrp: 55, price: 60 }).expect(400);
+      await owner.patch(`/partner/inventory/${row.id}`).send({ mrp: 45 }).expect(200); // lowering MRP to 45 is fine: price is 40
       row = (await owner.get('/partner/inventory?q=Ibuprofen').expect(200)).body[0];
-      expect(row.sellingPricePaise).toBe(4000);
+      expect(row.sellingPricePaise).toBe(4000); expect(row.mrpPaise).toBe(4500);
       const cat = await owner.get('/partner/catalogue?q=Ibuprofen').expect(200);
       expect(cat.body[0].alreadyListed).toBe(true);
       await db.query(`UPDATE pharmacy_inventory SET quantity=$2, selling_price_paise=$3, mrp_paise=$4 WHERE id=$1`, [row.id, before.quantity, before.p, before.m]); // put the demo data back
@@ -135,6 +141,15 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
       const cat = await owner.get('/partner/catalogue?q=Name Only').expect(200);
       expect(cat.body.length).toBe(1);
       await db.query(`DELETE FROM medicines WHERE id=$1`, [m.id]);
+    });
+
+    it('imported dataset medicines are prescription-only, searchable, and carry a reference price', async () => {
+      const cat = await owner.get('/partner/catalogue?q=Dolo 650').expect(200);
+      if (cat.body.length === 0) return; // the dataset has not been imported into this database
+      const d = cat.body.find((x: any) => /^Dolo 650/.test(x.name));
+      expect(d.requiresPrescription).toBe(true); expect(d.referencePricePaise).toBeGreaterThan(0); expect(d.manufacturer).toBeTruthy();
+      const bad = await db.one<any>(`SELECT count(*)::int n FROM medicines WHERE source='indian-medicine-dataset' AND NOT requires_prescription`);
+      expect(bad.n).toBe(0);
     });
 
     it('prevents negative stock, records history, and keeps it visible in search', async () => {
@@ -181,12 +196,12 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
     });
 
     it('imports CSV, reporting unknown medicines instead of inventing them; exports CSV', async () => {
-      const csv = 'name,strength,pack_size,price,quantity\nParacetamol Tablets,500 mg,Strip of 15 tablets,30,40\nMade Up Drug,10 mg,Strip,9,5\nCetirizine Tablets,10 mg,Strip of 10 tablets,35,-5';
+      const csv = 'name,strength,pack_size,mrp,price,quantity\nParacetamol Tablets,500 mg,Strip of 15 tablets,32,30,40\nMade Up Drug,10 mg,Strip,10,9,5\nCetirizine Tablets,10 mg,Strip of 10 tablets,40,35,-5\nParacetamol Tablets,500 mg,Strip of 15 tablets,20,30,5';
       const pm = (await db.one<any>(`SELECT i.id, i.quantity, i.selling_price_paise p, i.mrp_paise m FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE m.name='Paracetamol Tablets' AND i.pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`));
       const r = await owner.post('/partner/inventory-import').send({ csv }).expect(201);
       await db.query(`UPDATE pharmacy_inventory SET quantity=$2, selling_price_paise=$3, mrp_paise=$4 WHERE id=$1`, [pm.id, pm.quantity, pm.p, pm.m]);
       expect(r.body.imported).toBe(1);
-      expect(r.body.errors.length).toBe(2);
+      expect(r.body.errors.length).toBe(3); // unknown name, negative stock, price above MRP
       const ex = await owner.get('/partner/inventory-export.csv').expect(200);
       expect(ex.text).toContain('Paracetamol Tablets');
     });
