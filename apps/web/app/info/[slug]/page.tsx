@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ReactNode } from 'react';
 
 // Slugs that used to be placeholders and now map to real features.
-const REDIRECTS: Record<string, string> = { 'prescription-upload': '/prescriptions/new', 'pharmacist-callback': '/callback', reorder: '/orders', 'pharmacy-partner': '/partner', 'delivery-partner': '/delivery' };
+const REDIRECTS: Record<string, string> = { privacy: '/privacy-policy', 'prescription-upload': '/prescriptions/new', 'pharmacist-callback': '/callback', reorder: '/orders', 'pharmacy-partner': '/partner', 'delivery-partner': '/delivery' };
 
 const DRAFT = 'Draft for legal review. This text describes how the service works today. It has not been reviewed by a lawyer and is not yet a binding policy. It must be reviewed and adopted by the operating company before launch.';
 interface Page { title: string; draft?: boolean; body: ReactNode }

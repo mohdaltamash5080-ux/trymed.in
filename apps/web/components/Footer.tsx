@@ -5,7 +5,7 @@ import { InstallApp } from './InstallApp';
 const cols: { title: string; links: [string, string][] }[] = [
   { title: 'Company', links: [['About TRYMED', 'about'], ['Become a Pharmacy Partner', '../partner'], ['Become a Delivery Partner', 'delivery-partner'], ['Contact Us', 'contact']] },
   { title: 'Help', links: [['Help Centre', 'help-centre'], ['FAQs', 'faqs'], ['Grievance Support', 'grievance']] },
-  { title: 'Policies', links: [['Privacy Policy', 'privacy'], ['Terms and Conditions', 'terms'], ['Refund and Cancellation Policy', 'refunds'], ['Prescription Policy', 'prescription-policy']] },
+  { title: 'Policies', links: [['Privacy Policy', '../privacy-policy'], ['Terms and Conditions', 'terms'], ['Refund and Cancellation Policy', 'refunds'], ['Prescription Policy', 'prescription-policy']] },
 ];
 
 export function Footer() {
