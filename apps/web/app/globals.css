@@ -24,3 +24,29 @@
   .input { @apply h-10 w-full rounded border border-line bg-white px-3 text-sm placeholder:text-muted focus:border-brand; }
   .skeleton { @apply animate-pulse rounded bg-black/[0.06]; }
 }
+
+/* ---------- Dark theme ----------
+   Switched by the "dark" class on <html> (see ThemeToggle and the small script in layout.tsx).
+   The site is built from a handful of colour utilities, so dark mode remaps just those. */
+html.dark { color-scheme: dark; background: #0F1511; color: #E6EAE7; }
+.dark :focus-visible { outline-color: #5CC48D; }
+.dark .bg-white, .dark .card { background-color: #171D19; }
+.dark .bg-white\/95 { background-color: rgb(23 29 25 / 0.95); }
+.dark .bg-cream { background-color: #0F1511; }
+.dark .bg-brand-mint, .dark .hover\:bg-brand-mint:hover { background-color: #1B2A21; }
+.dark .border-line, .dark .card, .dark .input { border-color: #2A332D; }
+.dark .divide-line > :not([hidden]) ~ :not([hidden]) { border-color: #2A332D; }
+.dark .bg-line { background-color: #2A332D; }
+.dark .text-charcoal { color: #E6EAE7; }
+.dark .text-muted { color: #A0A9A3; }
+.dark .text-brand { color: #5CC48D; }
+.dark .border-brand { border-color: #3E9E6E; }
+.dark .text-danger { color: #F87171; }
+.dark .text-accent-text { color: #F0A35E; }
+.dark .bg-black\/5, .dark .hover\:bg-black\/5:hover { background-color: rgb(255 255 255 / 0.08); }
+.dark .skeleton { background-color: rgb(255 255 255 / 0.08); }
+.dark .placeholder\:text-muted::placeholder, .dark .input::placeholder { color: #8A948E; }
+.dark .input { background-color: #10150F; color: #E6EAE7; }
+.dark .btn-outline { background-color: transparent; color: #5CC48D; border-color: #3E9E6E; }
+.dark .btn-outline:hover { background-color: #1B2A21; }
+.dark .btn-ghost { color: #E6EAE7; }

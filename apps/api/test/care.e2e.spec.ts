@@ -172,9 +172,22 @@ describe('Prescriptions, callbacks, checkout and orders (requires seeded DB + de
       expect(acc.quantity).toBe(start.quantity - 2); expect(acc.reserved_quantity).toBe(start.reserved_quantity);
       await pharm.post(`/partner/orders/${o.body.id}/action`).send({ action: 'packing' }).expect(201);
       await pharm.post(`/partner/orders/${o.body.id}/action`).send({ action: 'ready' }).expect(201);
-      await cust.post(`/orders/${o.body.id}/cancel`).send({}).expect(400);                                // too late to cancel
       const d = await cust.get(`/orders/${o.body.id}`).expect(200);
       expect(d.body.history.map((h: any) => h.status)).toEqual(['placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup']);
+      // Cancelling stays possible until the delivery partner picks the order up, and is closed from then on.
+      await db.query(`UPDATE orders SET status='picked_up' WHERE id=$1`, [o.body.id]);
+      await cust.post(`/orders/${o.body.id}/cancel`).send({}).expect(400);
+      await db.query(`UPDATE orders SET status='out_for_delivery' WHERE id=$1`, [o.body.id]);
+      await cust.post(`/orders/${o.body.id}/cancel`).send({}).expect(400);
+      // Accepted by a delivery partner but not yet picked up: the customer can still cancel, which frees the partner.
+      const dp = (await db.query(`SELECT id FROM delivery_partners WHERE status='approved' LIMIT 1`))[0];
+      if (dp) {
+        await db.query(`UPDATE orders SET status='delivery_assigned' WHERE id=$1`, [o.body.id]);
+        await db.query(`INSERT INTO delivery_assignments (order_id, partner_id, status) VALUES ($1,$2,'accepted')`, [o.body.id, dp.id]);
+      } else await db.query(`UPDATE orders SET status='ready_for_pickup' WHERE id=$1`, [o.body.id]);
+      await cust.post(`/orders/${o.body.id}/cancel`).send({}).expect(201);
+      expect((await cust.get(`/orders/${o.body.id}`).expect(200)).body.status).toBe('cancelled');
+      if (dp) expect((await db.query(`SELECT status FROM delivery_assignments WHERE order_id=$1`, [o.body.id]))[0].status).toBe('released');
       // restore stock for later tests
       await db.query(`UPDATE pharmacy_inventory SET quantity = $2 WHERE id=$1`, [start.id, start.quantity]);
     });

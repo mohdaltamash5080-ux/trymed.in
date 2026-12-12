@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { ThemeToggle } from './ThemeToggle';
 import { ADMIN_NAV } from '@/lib/adminNav';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, Headphones, MapPin, ShoppingCart, User } from 'lucide-react';
@@ -24,6 +25,7 @@ export function Header() {
         <span className="rounded bg-brand-mint px-2 py-0.5 text-xs font-semibold text-brand">{pathname.startsWith('/admin') ? 'Admin' : pathname.startsWith('/delivery') ? 'Delivery partner' : 'Pharmacy partner'}</span>
         {pathname.startsWith('/admin') && user?.role === 'admin' && user.adminRole && <nav className="order-last flex w-full gap-1 overflow-x-auto text-sm md:order-none md:w-auto" aria-label="Admin sections">{ADMIN_NAV.filter((n) => n.roles.includes(user.adminRole!)).map((n) => <Link key={n.href} href={n.href} className="btn-ghost !px-2">{n.label}</Link>)}</nav>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Account">
+          <ThemeToggle />
           <Link href="/" className="btn-ghost !px-2">Customer site</Link>
           <Bell />
           {user && <Link href="/account" className="btn-ghost !px-2"><User size={18} />{user.fullName.split(' ')[0]}</Link>}
@@ -55,6 +57,7 @@ export function Header() {
             ? <Link href="/account" className="btn-ghost !px-2"><User size={18} aria-hidden /><span className="sr-only sm:not-sr-only">{user.fullName.split(' ')[0]}</span></Link>
             : <Link href="/login" className="btn-ghost !px-2"><User size={18} aria-hidden /><span className="sr-only sm:not-sr-only">Login</span></Link>}
           <Bell />
+          <ThemeToggle />
           <Link href="/cart" className="btn-primary relative !px-3" aria-label={`Cart, ${count} items`}>
             <ShoppingCart size={18} /><span className="hidden sm:inline">Cart</span>
             {count > 0 && <span className="ml-0.5 rounded bg-white px-1.5 text-xs font-bold text-brand">{count}</span>}

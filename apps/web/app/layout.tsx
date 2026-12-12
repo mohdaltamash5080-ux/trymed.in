@@ -21,7 +21,11 @@ export const viewport: Viewport = { themeColor: '#146C43', width: 'device-width'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" suppressHydrationWarning>
+      <head>
+        {/* Sets the saved or device theme before the page paints, so a dark-mode visitor never sees a white flash. */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('trymed-theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#0F1511');}}catch(e){}})();` }} />
+      </head>
       <body className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <AuthProvider><LocationProvider><CartProvider>
           <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">Skip to content</a>

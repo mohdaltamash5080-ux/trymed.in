@@ -101,7 +101,7 @@ export default function Terms() {
       </S>
 
       <S id="cancel" title="8. Cancellations and refunds">
-        <p>You can cancel from the order page until the pharmacy starts packing your order. After that, contact <L href="/support">Support</L>. If you paid online and the order is cancelled or rejected, the refund goes to your original payment method; how long your bank takes to show it is set by your bank.</p>
+        <p>You can cancel from the order page until a delivery partner picks up your order. Once it has been picked up, the cancel option disappears and you should contact <L href="/support">Support</L>. If you paid online and the order is cancelled or rejected, the refund goes to your original payment method; how long your bank takes to show it is set by your bank.</p>
         <p>Read the full <L href="/info/refunds">Refund and Cancellation Policy</L>. For a wrong or damaged item, raise a <L href="/support">support request</L> linked to the order.</p>
       </S>
 

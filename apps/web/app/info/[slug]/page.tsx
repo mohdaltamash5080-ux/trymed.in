@@ -24,7 +24,7 @@ const pages: Record<string, Page> = {
     ['How much is delivery?', 'The delivery fee, the platform fee and any free-delivery threshold are shown in your order summary before you place the order. Prices include applicable taxes.'],
     ['How can I pay?', 'Cash on delivery is always available. Online payment (UPI or card) is offered at checkout when it is enabled. We never see or store your card or UPI details.'],
     ['What is the delivery code?', 'When a delivery partner is on the way you will see a 4-digit code on the order page. Tell it to the partner only when your medicines are in your hand. Never share it earlier or over a call.'],
-    ['Can I cancel an order?', 'Yes, until the pharmacy starts packing it. Open the order and choose Cancel. If you already paid online, you get a refund to your original payment method.'],
+    ['Can I cancel an order?', 'Yes, until a delivery partner picks it up. Open the order and choose Cancel. If you already paid online, you get a refund to your original payment method.'],
     ['When do I get a refund?', 'We start it as soon as an order is cancelled or rejected after online payment. How long your bank takes to show it is set by your bank.'],
     ['Is my health information private?', 'Prescriptions are shared with only the one pharmacy you choose, after you agree. Delivery partners see your first name and address, never what you ordered. Notifications use generic wording.'],
     ['Can I delete my account?', 'Yes, from your Account page.'],
@@ -47,7 +47,7 @@ const pages: Record<string, Page> = {
     <H>Your account</H><p>Keep your password and delivery code private. Provide accurate information. You may delete your account at any time.</p>
     <H>To be completed by counsel</H><p>Limitation of liability, governing law and jurisdiction, dispute resolution, intellectual property, changes to terms, and platform-specific legal obligations are not drafted here and must be written and reviewed by a qualified lawyer.</p></> },
   refunds: { title: 'Refund and Cancellation Policy', draft: true, body: <>
-    <H>Cancelling an order</H><p>You can cancel from the order page until the pharmacy starts packing it. After that, contact <L href="/support">Support</L>.</p>
+    <H>Cancelling an order</H><p>You can cancel from the order page until a delivery partner picks it up. Once it has been picked up the cancel option disappears; then contact <L href="/support">Support</L>.</p>
     <H>When we refund</H><ul className="list-disc space-y-1 pl-5"><li>You cancel an order you paid for online.</li><li>The pharmacy rejects or cannot fulfil an order you paid for online.</li><li>Your online payment arrives after the payment window closed and the order was already cancelled.</li></ul>
     <p className="mt-2">Refunds go to your original payment method. We start the refund straight away; how long your bank takes to show it is set by your bank. Orders paid by cash on delivery have nothing to refund before delivery.</p>
     <H>Failed deliveries</H><p>If a delivery cannot be completed, our team contacts you about the next step and any refund.</p>

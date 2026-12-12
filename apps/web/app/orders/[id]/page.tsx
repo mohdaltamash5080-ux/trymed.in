@@ -16,7 +16,7 @@ function Detail() {
   const [o, setO] = useState<any>(null); const [error, setError] = useState(''); const [note, setNote] = useState(''); const cart = useCart(); const router = useRouter();
   const load = useCallback(() => api(`/orders/${id}`).then(setO).catch((e) => setError(e.message)), [id]);
   useEffect(() => { if (user) { load(); const t = setInterval(load, 20000); return () => clearInterval(t); } }, [user, load]);
-  const cancel = async () => { if (!confirm('Cancel this order?')) return; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({}) }); load(); } catch (e: any) { setError(e.message); } };
+  const cancel = async () => { if (!confirm(['packing', 'ready_for_pickup', 'delivery_assigned'].includes(o.status) ? 'The pharmacy has already started on this order. Cancel it anyway?' : 'Cancel this order?')) return; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({}) }); load(); } catch (e: any) { setError(e.message); } };
 
   const again = async () => {
     setError(''); setNote('');
@@ -61,7 +61,7 @@ function Detail() {
         </dl></section>
       <section className="card p-4 text-sm"><h2 className="font-bold">Delivering to</h2><p className="mt-1">{o.deliveryAddress}</p></section>
       {invoiceReady && <div className="flex flex-wrap gap-2"><a className="btn-primary" href={`/api/orders/${id}/invoice.pdf`} download><FileText size={16} /> Download invoice (PDF)</a><a className="btn-outline" href={`/api/orders/${id}/invoice`} target="_blank" rel="noopener noreferrer">View online</a></div>}
-      {['awaiting_payment', 'placed', 'pharmacy_confirmed'].includes(o.status) && <button className="btn-outline !border-danger !text-danger" onClick={cancel}>Cancel order</button>}
+      {['awaiting_payment', 'placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'].includes(o.status) && <div className="space-y-1"><button className="btn-outline !border-danger !text-danger" onClick={cancel}>Cancel order</button><p className="text-xs text-muted">You can cancel until the delivery partner picks up your order.</p></div>}
       {!['awaiting_payment', 'cancelled', 'refund_initiated', 'refunded'].includes(o.status) && <div className="space-y-2"><button className="btn-outline" onClick={again}>Order again</button>{note && <p role="status" className="text-sm">{note} <Link className="font-semibold text-brand underline" href="/cart">Go to cart</Link></p>}</div>}
       <p className="text-sm"><Link className="font-semibold text-brand hover:underline" href={`/support?order=${id}`}>Need help with this order?</Link></p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

@@ -13,6 +13,8 @@ interface Line { inventoryId: string; medicineId: string; name: string; qty: num
 
 const newNumber = () => `TM${new Date().toISOString().slice(2, 10).replace(/-/g, '')}${randomBytes(3).toString('hex').toUpperCase()}`;
 
+export const CUSTOMER_CAN_CANCEL = ['awaiting_payment', 'placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'];
+
 @Injectable()
 export class OrdersService {
   constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService, private readonly demand: DemandService) {}
@@ -180,8 +182,12 @@ export class OrdersService {
     const out = await this.db.tx(async (c) => {
       const o = (await c.query(`SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`, [id, userId])).rows[0];
       if (!o) throw new NotFoundException();
-      if (!['awaiting_payment', 'placed', 'pharmacy_confirmed'].includes(o.status)) throw new BadRequestException('This order can no longer be cancelled. Contact support.');
+      // Cancelling stays possible until the delivery partner picks the order up; from pickup on it is closed.
+      if (!CUSTOMER_CAN_CANCEL.includes(o.status)) throw new BadRequestException(['picked_up', 'out_for_delivery'].includes(o.status) ? 'The delivery partner has already picked up this order, so it can no longer be cancelled. Contact support if there is a problem.' : 'This order can no longer be cancelled. Contact support.');
       await this.release(c, id, userId, o.stock_deducted);
+      // A delivery partner who had accepted the job is freed, and the delivery code stops working.
+      await c.query(`UPDATE delivery_assignments SET status='released', failure_reason='Cancelled by the customer' WHERE order_id=$1 AND status='accepted'`, [id]);
+      await c.query(`UPDATE orders SET delivery_otp_enc=NULL WHERE id=$1`, [id]);
       await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [id, reason?.trim() || 'Cancelled by customer']);
       await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,'cancelled',$2,$3)`, [id, reason?.trim() || 'Cancelled by customer', userId]);
       if (o.status === 'awaiting_payment') await c.query(`UPDATE payments SET status='failed', failure_reason='cancelled' WHERE order_id=$1 AND status='created'`, [id]);

@@ -139,6 +139,9 @@ export class DeliveryService {
     const [from, to, ord, note] = action === 'pickup' ? ['accepted', 'picked_up', 'picked_up', 'Picked up from the pharmacy'] : ['picked_up', 'out_for_delivery', 'out_for_delivery', 'Out for delivery'];
     if (a.status !== from) throw new BadRequestException(action === 'pickup' ? 'Already picked up' : 'Pick up the order first');
     await this.db.tx(async (c) => {
+      // The customer may cancel until pickup: lock the order and make sure it is still in the state this step expects.
+      const cur = (await c.query(`SELECT status FROM orders WHERE id=$1 FOR UPDATE`, [a.order_id])).rows[0];
+      if (!cur || cur.status !== (action === 'pickup' ? 'delivery_assigned' : 'picked_up')) throw new ConflictException(cur?.status === 'cancelled' ? 'The customer cancelled this order. Do not collect it.' : 'This order has changed. Refresh your deliveries.');
       await c.query(`UPDATE delivery_assignments SET status=$2, picked_up_at = COALESCE(picked_up_at, CASE WHEN $2='picked_up' THEN now() END) WHERE id=$1`, [a.id, to]);
       await c.query(`UPDATE orders SET status=$2::order_status WHERE id=$1`, [a.order_id, ord]);
       await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,$2::order_status,$3)`, [a.order_id, ord, note]);
