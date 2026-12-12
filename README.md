@@ -49,7 +49,7 @@ Hyperlocal pharmacy marketplace for India. **Status: all 8 phases built (demonst
 - Admin accounts are all-powerful; there are no finer admin roles (finance, support, verifier).
 
 ## Known gaps in Phase 5
-- **Cashfree calls are written to the documented API but have not been run against the live service** (no credentials here). Signature and webhook verification are tested against a fake server. Test with Cashfree sandbox keys before launch and set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+- **Cashfree calls are written to the documented API but have not been run against the live service** (no credentials here). Signature and webhook verification are tested against a fake server. Test with Cashfree sandbox keys before launch and set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` and `CASHFREE_ENV`.
 - No GST/tax breakup on the invoice: it needs the pharmacy's tax configuration. The pharmacy's own tax invoice is the legal document.
 - Refund completion in live mode relies on the `refund.processed` webhook. Settlements and payouts to pharmacies and partners are not built; partner earnings are a flat `PARTNER_EARNING_PAISE` (default 3000).
 - Customer–partner phone masking is not built. Cold-chain delivery is unsupported. Delivery failure refunds are an admin action. The partner app is a mobile web page, not a native app.
