@@ -12,8 +12,16 @@ const empty = {
 };
 
 // Defined at module level: a component declared inside the page is a new type on every render, which remounts the input and drops focus after each keystroke.
-function FieldInput({ k, label, f, set, ...rest }: { k: keyof typeof empty; label: string; f: typeof empty; set: (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => void } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return <div><label htmlFor={k} className="text-sm font-medium">{label}</label><input id={k} className="input mt-1" value={f[k]} onChange={set(k)} {...rest} /></div>;
+type K = keyof typeof empty;
+function FieldInput({ k, label, f, set, errors, ...rest }: { k: K; label: string; f: typeof empty; set: (k: K) => (e: React.ChangeEvent<HTMLInputElement>) => void; errors: Record<string, string[]> } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const err = errors[k]?.[0];
+  return (
+    <div>
+      <label htmlFor={k} className="text-sm font-medium">{label}</label>
+      <input id={k} className={`input mt-1 ${err ? '!border-danger ring-1 ring-danger' : ''}`} value={f[k]} onChange={set(k)} aria-invalid={err ? true : undefined} aria-describedby={err ? `${k}-err` : undefined} {...rest} />
+      {err && <p id={`${k}-err`} role="alert" className="mt-1 text-xs font-medium text-danger">{err}</p>}
+    </div>
+  );
 }
 
 export default function Register() {
@@ -21,18 +29,28 @@ export default function Register() {
   const router = useRouter();
   const [f, setF] = useState(empty);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const set = (k: K) => (e: React.ChangeEvent<HTMLInputElement>) => { const v = e.target.value; setF((x) => ({ ...x, [k]: v })); setFieldErrors((x) => { if (!x[k]) return x; const n = { ...x }; delete n[k]; return n; }); };
   const gps = () => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })), () => setError('Could not read your location. Enter coordinates manually.'));
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError(''); setBusy(true);
+    e.preventDefault(); setError(''); setFieldErrors({}); setBusy(true);
     try {
       await api('/partner/register', { method: 'POST', body: JSON.stringify({
         ...f, lat: Number(f.lat), lng: Number(f.lng), deliveryRadiusM: Number(f.deliveryRadiusM),
         gstin: f.gstin || undefined, locality: f.locality || undefined, bankIfsc: f.bankIfsc.toUpperCase(),
       }) });
       router.push('/partner/dashboard');
-    } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+    } catch (err: any) {
+      const fe: Record<string, string[]> = err.fields ?? {};
+      setFieldErrors(fe);
+      const keys = Object.keys(fe);
+      if (keys.length) {
+        setError(`Please fix ${keys.length === 1 ? 'the highlighted field' : `the ${keys.length} highlighted fields`} below.`);
+        // Bring the first wrong field into view and focus it so it is obvious where the problem is.
+        setTimeout(() => { const el = document.getElementById(keys[0]); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }); }, 50);
+      } else setError(err.message);
+    } finally { setBusy(false); }
   };
   if (!user) return <div className="skeleton h-40" />;
 
@@ -40,22 +58,22 @@ export default function Register() {
     <form onSubmit={submit} className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-xl font-bold">Pharmacy partner application</h1>
       <section className="card grid gap-3 p-4 sm:grid-cols-2"><h2 className="font-bold sm:col-span-2">Store details</h2>
-        <FieldInput f={f} set={set} k="pharmacyName" label="Pharmacy name" required /><FieldInput f={f} set={set} k="ownerName" label="Owner's name" required />
-        <FieldInput f={f} set={set} k="contactNumber" label="Contact number (10 digits)" inputMode="numeric" maxLength={10} required /><FieldInput f={f} set={set} k="contactEmail" label="Email" type="email" required />
-        <div className="sm:col-span-2"><FieldInput f={f} set={set} k="addressLine" label="Complete address" required /></div>
-        <FieldInput f={f} set={set} k="locality" label="Locality" /><FieldInput f={f} set={set} k="pincode" label="PIN code" inputMode="numeric" maxLength={6} required />
-        <FieldInput f={f} set={set} k="lat" label="Latitude" inputMode="decimal" required /><FieldInput f={f} set={set} k="lng" label="Longitude" inputMode="decimal" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="pharmacyName" label="Pharmacy name" required /><FieldInput f={f} set={set} errors={fieldErrors} k="ownerName" label="Owner's name" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="contactNumber" label="Contact number (10 digits)" inputMode="numeric" maxLength={10} required /><FieldInput f={f} set={set} errors={fieldErrors} k="contactEmail" label="Email" type="email" required />
+        <div className="sm:col-span-2"><FieldInput f={f} set={set} errors={fieldErrors} k="addressLine" label="Complete address" required /></div>
+        <FieldInput f={f} set={set} errors={fieldErrors} k="locality" label="Locality" /><FieldInput f={f} set={set} errors={fieldErrors} k="pincode" label="PIN code" inputMode="numeric" maxLength={6} required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="lat" label="Latitude" inputMode="decimal" required /><FieldInput f={f} set={set} errors={fieldErrors} k="lng" label="Longitude" inputMode="decimal" required />
         <button type="button" className="btn-outline sm:col-span-2" onClick={gps}><Crosshair size={16} /> Use my current location (stand inside the store)</button>
-        <FieldInput f={f} set={set} k="opensAt" label="Opens at" type="time" required /><FieldInput f={f} set={set} k="closesAt" label="Closes at" type="time" required />
-        <FieldInput f={f} set={set} k="deliveryRadiusM" label="Delivery radius (metres, 500–10000)" inputMode="numeric" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="opensAt" label="Opens at" type="time" required /><FieldInput f={f} set={set} errors={fieldErrors} k="closesAt" label="Closes at" type="time" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="deliveryRadiusM" label="Delivery radius (metres, 500–10000)" inputMode="numeric" required />
       </section>
       <section className="card grid gap-3 p-4 sm:grid-cols-2"><h2 className="font-bold sm:col-span-2">Licence and pharmacist</h2>
-        <FieldInput f={f} set={set} k="drugLicenceNumber" label="Drug licence number" required /><FieldInput f={f} set={set} k="drugLicenceValidUntil" label="Licence valid until" type="date" required />
-        <FieldInput f={f} set={set} k="pharmacistName" label="Registered pharmacist name" required /><FieldInput f={f} set={set} k="pharmacistRegistrationNumber" label="Pharmacist registration number" required />
-        <FieldInput f={f} set={set} k="gstin" label="GSTIN (if applicable)" maxLength={15} />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="drugLicenceNumber" label="Drug licence number" required /><FieldInput f={f} set={set} errors={fieldErrors} k="drugLicenceValidUntil" label="Licence valid until" type="date" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="pharmacistName" label="Registered pharmacist name" required /><FieldInput f={f} set={set} errors={fieldErrors} k="pharmacistRegistrationNumber" label="Pharmacist registration number" required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="gstin" label="GSTIN (if applicable)" maxLength={15} />
       </section>
       <section className="card grid gap-3 p-4 sm:grid-cols-2"><h2 className="font-bold sm:col-span-2">Settlement bank account</h2>
-        <FieldInput f={f} set={set} k="bankAccountNumber" label="Account number" inputMode="numeric" required /><FieldInput f={f} set={set} k="bankIfsc" label="IFSC code" maxLength={11} required />
+        <FieldInput f={f} set={set} errors={fieldErrors} k="bankAccountNumber" label="Account number" inputMode="numeric" required /><FieldInput f={f} set={set} errors={fieldErrors} k="bankIfsc" label="IFSC code" maxLength={11} required />
         <p className="text-xs text-muted sm:col-span-2">Stored encrypted. You will upload licence and registration documents on the next screen.</p>
       </section>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

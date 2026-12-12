@@ -8,17 +8,28 @@ import { useRequireAuth } from '@/lib/useRequireAuth';
 const km = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
 const DOCS: [string, string][] = [['identity', 'Identity proof'], ['driving_licence', 'Driving licence'], ['vehicle_rc', 'Vehicle RC (optional)'], ['profile_photo', 'Profile photo (optional)']];
 
+// Module-level on purpose: a field component declared inside another component remounts on every keystroke and loses focus.
+function DField({ id, label, fe, onChange, ...rest }: { id: string; label: string; fe: Record<string, string[]>; onChange: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'id'>) {
+  const err = fe[id]?.[0];
+  return (
+    <label className="block text-sm">{label}
+      <input id={`d-${id}`} className={`input mt-1 ${err ? '!border-danger ring-1 ring-danger' : ''}`} aria-invalid={err ? true : undefined} aria-describedby={err ? `d-${id}-err` : undefined} onChange={(e) => onChange(e.target.value)} {...rest} />
+      {err && <span id={`d-${id}-err`} role="alert" className="mt-1 block text-xs font-medium text-danger">{err}</span>}
+    </label>
+  );
+}
+
 function Apply({ reload }: { reload: () => void }) {
-  const [f, setF] = useState({ fullName: '', vehicleType: 'bike', vehicleNumber: '', licenceNumber: '', servicePincode: '' }); const [err, setErr] = useState('');
-  const submit = async (e: React.FormEvent) => { e.preventDefault(); setErr(''); try { await api('/delivery/register', { method: 'POST', body: JSON.stringify({ ...f, vehicleNumber: f.vehicleNumber || undefined, licenceNumber: f.licenceNumber || undefined }) }); reload(); } catch (x: any) { setErr(x.message); } };
+  const [f, setF] = useState({ fullName: '', vehicleType: 'bike', vehicleNumber: '', licenceNumber: '', servicePincode: '' }); const [err, setErr] = useState(''); const [fe, setFe] = useState<Record<string, string[]>>({});
+  const submit = async (e: React.FormEvent) => { e.preventDefault(); setErr(''); setFe({}); try { await api('/delivery/register', { method: 'POST', body: JSON.stringify({ ...f, vehicleNumber: f.vehicleNumber || undefined, licenceNumber: f.licenceNumber || undefined }) }); reload(); } catch (x: any) { const m: Record<string, string[]> = x.fields ?? {}; setFe(m); const k = Object.keys(m); if (k.length) { setErr('Please fix the highlighted field' + (k.length > 1 ? 's' : '') + '.'); setTimeout(() => { const el = document.getElementById('d-' + k[0]); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 50); } else setErr(x.message); } };
   return (
     <form onSubmit={submit} className="card mx-auto max-w-md space-y-3 p-4">
       <h1 className="text-lg font-bold">Become a delivery partner</h1>
-      <label className="block text-sm">Full name<input className="input mt-1" required value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></label>
+      <DField id="fullName" label="Full name" fe={fe} required value={f.fullName} onChange={(v) => setF({ ...f, fullName: v })} />
       <label className="block text-sm">Vehicle<select className="input mt-1" value={f.vehicleType} onChange={(e) => setF({ ...f, vehicleType: e.target.value })}><option value="bike">Motorbike</option><option value="scooter">Scooter</option><option value="bicycle">Bicycle</option></select></label>
-      <label className="block text-sm">Vehicle number<input className="input mt-1" required={f.vehicleType !== 'bicycle'} value={f.vehicleNumber} onChange={(e) => setF({ ...f, vehicleNumber: e.target.value })} /></label>
-      <label className="block text-sm">Driving licence number<input className="input mt-1" required={f.vehicleType !== 'bicycle'} value={f.licenceNumber} onChange={(e) => setF({ ...f, licenceNumber: e.target.value })} /></label>
-      <label className="block text-sm">Area PIN code<input className="input mt-1" required inputMode="numeric" maxLength={6} value={f.servicePincode} onChange={(e) => setF({ ...f, servicePincode: e.target.value.replace(/\D/g, '') })} /></label>
+      <DField id="vehicleNumber" label="Vehicle number" fe={fe} required={f.vehicleType !== 'bicycle'} value={f.vehicleNumber} onChange={(v) => setF({ ...f, vehicleNumber: v })} />
+      <DField id="licenceNumber" label="Driving licence number" fe={fe} required={f.vehicleType !== 'bicycle'} value={f.licenceNumber} onChange={(v) => setF({ ...f, licenceNumber: v })} />
+      <DField id="servicePincode" label="Area PIN code" fe={fe} required inputMode="numeric" maxLength={6} value={f.servicePincode} onChange={(v) => setF({ ...f, servicePincode: v.replace(/\D/g, '') })} />
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <button className="btn-primary w-full">Submit application</button>
     </form>

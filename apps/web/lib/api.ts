@@ -1,17 +1,34 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** Messages per form field (from the API's validation), e.g. { bankIfsc: ['IFSC must be …'] }. */
+  constructor(public status: number, message: string, public fields: Record<string, string[]> = {}) { super(message); }
 }
 
-export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
+// The access token lasts 15 minutes. When it has expired, renew it once (shared by concurrent calls) and retry,
+// instead of showing "Unauthorized" in the middle of filling a long form.
+let renewing: Promise<boolean> | null = null;
+function renewSession(): Promise<boolean> {
+  if (!renewing) {
+    renewing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' } })
+      .then((r) => r.ok).catch(() => false)
+      .finally(() => { setTimeout(() => { renewing = null; }, 0); });
+  }
+  return renewing;
+}
+
+export async function api<T = any>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const res = await fetch(`/api${path}`, {
     credentials: 'include',
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && !retried && !path.startsWith('/auth/')) {
+    if (await renewSession()) return api<T>(path, init, true);
+    throw new ApiError(401, 'Your session has expired. Please log in again.');
+  }
   if (!res.ok) {
     const msg = Array.isArray(body.message) ? body.message.join('. ') : body.message || 'Something went wrong';
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, body.errors && typeof body.errors === 'object' ? body.errors : {});
   }
   return body as T;
 }
