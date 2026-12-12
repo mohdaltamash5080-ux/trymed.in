@@ -4,7 +4,8 @@ import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
 import { encrypt } from '../common/crypto';
 import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
-import { AddInventoryDto, AdjustStockDto, RegisterPharmacyDto, UpdateInventoryDto } from './dto';
+import { DAYS, SpecialDay, istDay } from '../common/eligibility';
+import { AddInventoryDto, AdjustStockDto, HoursDto, RegisterPharmacyDto, UpdateInventoryDto } from './dto';
 
 export type StaffRole = 'owner' | 'pharmacist' | 'staff';
 export interface Membership { pharmacyId: string; staffRole: StaffRole; status: string }
@@ -72,7 +73,8 @@ export class PartnerService {
     const m = await this.membership(userId);
     const ph = await this.db.one(
       `SELECT id, name, locality, pincode, verification_status AS "status", review_note AS "reviewNote", accepting_orders AS "acceptingOrders",
-              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", is_demo AS "isDemo"
+              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", is_demo AS "isDemo",
+              weekly_hours AS "weeklyHours", special_days AS "specialDays"
          FROM pharmacies WHERE id=$1`, [m.pharmacyId]);
     const documents = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt" FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
     return { pharmacy: ph, staffRole: m.staffRole, documents };
@@ -162,6 +164,41 @@ export class PartnerService {
     return this.db.query(
       `SELECT a.delta, a.quantity_after AS "quantityAfter", a.reason, a.created_at AS "createdAt"
          FROM stock_adjustments a JOIN pharmacy_inventory i ON i.id=a.inventory_id WHERE a.inventory_id=$1 AND i.pharmacy_id=$2 ORDER BY a.created_at DESC LIMIT 50`, [id, m.pharmacyId]);
+  }
+
+  /** Weekly timetable plus one-off days (a holiday, or different hours on a date). Past dates are dropped. */
+  async setHours(userId: string, d: HoursDto) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const weekly: Record<string, { open: boolean; from: string; to: string }> = {};
+    for (const day of DAYS) {
+      const w = d.weekly?.[day];
+      if (!w || typeof w.open !== 'boolean') throw new BadRequestException('Give the timing for every day of the week');
+      if (w.open && (!HHMM.test(w.from) || !HHMM.test(w.to) || w.from === w.to)) throw new BadRequestException(`Enter valid opening and closing times for ${day.toUpperCase()}`);
+      weekly[day] = { open: w.open, from: HHMM.test(w.from) ? w.from : '09:00', to: HHMM.test(w.to) ? w.to : '21:00' };
+    }
+    if (d.specialDays.length > 60) throw new BadRequestException('You can add at most 60 special days');
+    const today = istDay().date; const seen = new Set<string>(); const special: SpecialDay[] = [];
+    for (const x of d.specialDays) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date ?? '') || Number.isNaN(Date.parse(x.date))) throw new BadRequestException('Enter a valid date for each special day');
+      if (x.date < today) continue;
+      if (seen.has(x.date)) throw new BadRequestException(`${x.date} is listed twice`);
+      seen.add(x.date);
+      if (x.closed) special.push({ date: x.date, closed: true });
+      else {
+        if (!HHMM.test(x.from ?? '') || !HHMM.test(x.to ?? '') || x.from === x.to) throw new BadRequestException(`Enter valid times for ${x.date}`);
+        special.push({ date: x.date, closed: false, from: x.from, to: x.to });
+      }
+    }
+    special.sort((a, b) => a.date.localeCompare(b.date));
+    await this.db.query(`UPDATE pharmacies SET weekly_hours=$2::jsonb, special_days=$3::jsonb WHERE id=$1`, [m.pharmacyId, JSON.stringify(weekly), JSON.stringify(special)]);
+    return { ok: true };
+  }
+
+  async setRadius(userId: string, radiusM: number) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    await this.db.query(`UPDATE pharmacies SET delivery_radius_m=$2 WHERE id=$1`, [m.pharmacyId, radiusM]);
+    return { deliveryRadiusM: radiusM };
   }
 
   async setAccepting(userId: string, accepting: boolean) {

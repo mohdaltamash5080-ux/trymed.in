@@ -36,3 +36,28 @@ export function estimateDeliveryMinutes(p: Pick<PharmacyRow, 'distance_m' | 'ope
   const queue = Math.min(p.open_order_count, 10) * 1;
   return Math.max(10, p.avg_prep_minutes + queue + travel + 2);
 }
+
+export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+export type DayKey = (typeof DAYS)[number];
+export interface DayHours { open: boolean; from: string; to: string }
+export interface SpecialDay { date: string; closed: boolean; from?: string; to?: string }
+
+/** Today's date (YYYY-MM-DD) and weekday key in India Standard Time. */
+export function istDay(now: Date = new Date()): { date: string; day: DayKey } {
+  const ist = new Date(now.getTime() + (5 * 60 + 30) * 60000);
+  return { date: ist.toISOString().slice(0, 10), day: DAYS[ist.getUTCDay()] };
+}
+
+/** Hours that apply today: a special day wins over the weekly timetable, which wins over the default opens_at/closes_at. */
+export function hoursToday(opens: string, closes: string, weekly?: Partial<Record<DayKey, DayHours>> | null, special?: SpecialDay[] | null, now: Date = new Date()): DayHours {
+  const { date, day } = istDay(now);
+  const sp = (special ?? []).find((x) => x.date === date);
+  if (sp) return sp.closed ? { open: false, from: opens.slice(0, 5), to: closes.slice(0, 5) } : { open: true, from: (sp.from ?? opens).slice(0, 5), to: (sp.to ?? closes).slice(0, 5) };
+  const w = weekly?.[day];
+  if (w) return { open: !!w.open, from: w.from.slice(0, 5), to: w.to.slice(0, 5) };
+  return { open: true, from: opens.slice(0, 5), to: closes.slice(0, 5) };
+}
+
+export function isOpenWithHours(h: DayHours, nowMin = istMinutes()): boolean {
+  return h.open && isOpenNow(h.from, h.to, nowMin);
+}

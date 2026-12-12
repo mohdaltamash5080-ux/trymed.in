@@ -149,6 +149,31 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
       expect(s.body.find((m: any) => m.name === 'Ibuprofen Tablets')?.bestPharmacyName).toBeTruthy();
     });
 
+    it('owner updates weekly timings, special days and the delivery radius', async () => {
+      const mine = `(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`;
+      const week = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, { open: true, from: '08:00', to: '20:00' }]));
+      await owner.put('/partner/hours').send({ weekly: { mon: week.mon }, specialDays: [] }).expect(400);                                            // every day required
+      await owner.put('/partner/hours').send({ weekly: { ...week, tue: { open: true, from: '25:00', to: '20:00' } }, specialDays: [] }).expect(400);  // bad time
+      await owner.put('/partner/hours').send({ weekly: week, specialDays: [{ date: '2999-01-01', closed: true }, { date: '2999-01-01', closed: true }] }).expect(400); // duplicate date
+      await owner.put('/partner/hours').send({ weekly: { ...week, sun: { open: false, from: '08:00', to: '20:00' } }, specialDays: [{ date: '2000-01-01', closed: true }, { date: '2999-01-02', closed: false, from: '10:00', to: '14:00' }] }).expect(200);
+      const me = (await owner.get('/partner/me').expect(200)).body.pharmacy;
+      expect(me.weeklyHours.sun.open).toBe(false);
+      expect(me.specialDays).toEqual([{ date: '2999-01-02', closed: false, from: '10:00', to: '14:00' }]); // the past date was dropped
+      await owner.put('/partner/delivery-radius').send({ radiusM: 100 }).expect(400);
+      await owner.put('/partner/delivery-radius').send({ radiusM: 12000 }).expect(400);
+      const before = (await db.one<any>(`SELECT delivery_radius_m r FROM pharmacies WHERE id=${mine}`)).r;
+      await owner.put('/partner/delivery-radius').send({ radiusM: 2500 }).expect(200);
+      expect((await owner.get('/partner/me').expect(200)).body.pharmacy.deliveryRadiusM).toBe(2500);
+      await db.query(`UPDATE pharmacies SET delivery_radius_m=$1, weekly_hours=NULL, special_days='[]' WHERE id=${mine}`, [before]); // put the demo store back
+    });
+
+    it('a customer-role user cannot change store timings', async () => {
+      const c = request.agent(http()); const em = `hrs${Date.now()}@example.com`;
+      await c.post('/auth/register').send({ fullName: 'Hours Tester', email: em, password: 'longpassword1' }).expect(201);
+      await c.put('/partner/hours').send({ weekly: {}, specialDays: [] }).expect(403);
+      await db.query(`DELETE FROM users WHERE email=$1`, [em]);
+    });
+
     it('staff of one pharmacy cannot touch another pharmacy\'s inventory', async () => {
       const other = await db.one<any>(`SELECT i.id FROM pharmacy_inventory i JOIN pharmacies p ON p.id=i.pharmacy_id WHERE p.name='Demo Pharmacy - Okhla' LIMIT 1`);
       await owner.post(`/partner/inventory/${other.id}/adjust`).send({ delta: 1, reason: 'sneaky' }).expect(404);

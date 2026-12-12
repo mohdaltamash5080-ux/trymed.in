@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { DemandService } from '../settings/settings.service';
-import { estimateDeliveryMinutes, isOpenNow } from '../common/eligibility';
+import { estimateDeliveryMinutes, hoursToday, isOpenWithHours } from '../common/eligibility';
 
 export interface NearbyResult {
   serviceable: boolean;
@@ -17,7 +17,7 @@ export class PharmaciesService {
     // Only approved, order-accepting pharmacies whose own coverage radius includes the point.
     const rows = await this.db.query(
       `SELECT p.id, p.name, p.locality, p.pincode, p.photo_url, p.is_demo,
-              p.opens_at::text AS opens_at, p.closes_at::text AS closes_at,
+              p.opens_at::text AS opens_at, p.closes_at::text AS closes_at, p.weekly_hours, p.special_days,
               p.pharmacist_available, p.open_order_count, p.avg_prep_minutes,
               p.delivery_radius_m,
               ST_Distance(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography)::int AS distance_m
@@ -39,9 +39,10 @@ export class PharmaciesService {
       pincode: r.pincode,
       photoUrl: r.photo_url,
       distanceMeters: r.distance_m,
-      opensAt: r.opens_at.slice(0, 5),
-      closesAt: r.closes_at.slice(0, 5),
-      openNow: isOpenNow(r.opens_at, r.closes_at),
+      opensAt: hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).from,
+      closesAt: hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).to,
+      openNow: isOpenWithHours(hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days)),
+      closedToday: !hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).open,
       pharmacistAvailable: r.pharmacist_available,
       estimatedDeliveryMinutes: estimateDeliveryMinutes(r) + extra,
       isDemo: r.is_demo,

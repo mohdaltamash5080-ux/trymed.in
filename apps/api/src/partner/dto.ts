@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsObject, IsEmail, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
@@ -46,4 +46,13 @@ export class CsvImportDto { @IsString() @MaxLength(2_000_000) csv: string; }
 export class DecisionDto {
   @IsIn(['start_review', 'approve', 'reject', 'request_documents', 'suspend']) decision: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+export class HoursDto {
+  @IsObject() weekly: Record<string, { open: boolean; from: string; to: string }>;
+  @IsArray() specialDays: { date: string; closed: boolean; from?: string; to?: string }[];
+}
+
+export class RadiusDto {
+  @Type(() => Number) @IsInt({ message: 'Delivery radius must be a whole number of metres' }) @Min(500, { message: 'Delivery radius must be at least 500 metres' }) @Max(10000, { message: 'Delivery radius can be at most 10000 metres' }) radiusM: number;
 }
