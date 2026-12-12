@@ -4,6 +4,14 @@
 
 @layer base {
   html { background: #FAFAF7; color: #202420; -webkit-text-size-adjust: 100%; }
+  /* App-like feel on phones: no sideways wobble, no rubber-band bounce, no double-tap zoom delay or grey tap flash. */
+  html, body { overflow-x: clip; max-width: 100%; overscroll-behavior-y: none; }
+  html { -webkit-tap-highlight-color: transparent; }
+  a, button, summary, label, select, [role='button'] { touch-action: manipulation; }
+  button, .btn { -webkit-user-select: none; user-select: none; }
+  img, video, svg { max-width: 100%; }
+  /* iOS Safari zooms the whole page when a field smaller than 16px gets focus, which makes the app shift and feel loose. */
+  @media (max-width: 767px) { input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; } }
   body { @apply font-sans antialiased; }
   :focus-visible { outline: 2px solid #146C43; outline-offset: 2px; }
 }
