@@ -9,7 +9,7 @@ import { adminAgent } from './helpers';
 
 describe('Admin catalogue management', () => {
   let app: INestApplication, db: DbService, ver: any, fin: any, cust: any, owner: any; const stamp = Date.now(); const name = `Testol ${stamp}`; let id: string; const email = `cat${stamp}@example.com`;
-  const body = (o: object = {}) => ({ name, brand: 'TestBrand', genericName: 'Testium', strength: '10 mg', packSize: 'Strip of 10', mrp: 50, categorySlug: 'fever-pain-relief', requiresPrescription: false, isRestricted: false, requiresColdChain: false, ...o });
+  const body = (o: object = {}) => ({ name, brand: 'TestBrand', genericName: 'Testium', strength: '10 mg', packSize: 'Strip of 10', categorySlug: 'fever-pain-relief', requiresPrescription: false, isRestricted: false, requiresColdChain: false, ...o });
   beforeAll(async () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile(); app = mod.createNestApplication({ rawBody: true }); configure(app); await app.init(); db = app.get(DbService);
     ver = await adminAgent(app, 'demo-verifier@trymed.test'); fin = await adminAgent(app, 'demo-finance@trymed.test');
@@ -22,22 +22,11 @@ describe('Admin catalogue management', () => {
   it('validates, creates, rejects duplicates and unsafe flag combinations', async () => {
     await ver.post('/admin/catalogue').send(body({ isRestricted: true, requiresPrescription: false })).expect(400);
     await ver.post('/admin/catalogue').send(body({ categorySlug: 'nope' })).expect(400);
-    await ver.post('/admin/catalogue').send(body({ mrp: 0 })).expect(400);
     id = (await ver.post('/admin/catalogue').send(body()).expect(201)).body.id;
     await ver.post('/admin/catalogue').send(body()).expect(409);
     await ver.put(`/admin/catalogue/${id}`).send(body({ requiresPrescription: true, isRestricted: true, requiresColdChain: true })).expect(200);
     expect((await ver.get(`/admin/catalogue?q=${encodeURIComponent(name)}`)).body[0]).toMatchObject({ requiresPrescription: true, isRestricted: true, requiresColdChain: true });
   });
-  it('changing the MRP updates the price in every pharmacy at once', async () => {
-    await db.query(`DELETE FROM pharmacy_inventory WHERE medicine_id=$1`, [id]);
-    await owner.post('/partner/inventory').send({ medicineId: id, quantity: 4 }).expect(201);
-    expect((await db.one<any>(`SELECT selling_price_paise FROM pharmacy_inventory WHERE medicine_id=$1`, [id])).selling_price_paise).toBe(5000);
-    await ver.put(`/admin/catalogue/${id}`).send(body({ mrp: 62.5 })).expect(200);
-    expect((await db.one<any>(`SELECT selling_price_paise, mrp_paise FROM pharmacy_inventory WHERE medicine_id=$1`, [id]))).toMatchObject({ selling_price_paise: 6250, mrp_paise: 6250 });
-    await ver.put(`/admin/catalogue/${id}`).send(body()).expect(200);
-    await db.query(`DELETE FROM pharmacy_inventory WHERE medicine_id=$1`, [id]);
-  });
-
   it('a withdrawn medicine leaves search, product page, partner listing and cart, and can be restored', async () => {
     await ver.put(`/admin/catalogue/${id}`).send(body()).expect(200);
     const jamia = (await db.one<any>(`SELECT id FROM pharmacies WHERE name='Demo Pharmacy - Jamia Nagar'`)).id;

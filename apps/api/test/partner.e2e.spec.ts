@@ -101,7 +101,7 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
 
   it('approved pharmacy with stock appears to customers; suspension removes it', async () => {
     const med = await db.one<any>(`SELECT id FROM medicines WHERE name='Paracetamol Tablets'`);
-    await applicant.post('/partner/inventory').send({ medicineId: med.id, quantity: 25 }).expect(201);
+    await applicant.post('/partner/inventory').send({ medicineId: med.id, price: 27, quantity: 25 }).expect(201);
     let near = await request(http()).get('/pharmacies/nearby?lat=28.5555&lng=77.2755').expect(200);
     expect(near.body.pharmacies.map((p: any) => p.id)).toContain(pharmacyId);
     const admin = await adminAgent(app);
@@ -114,24 +114,26 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
     let owner: ReturnType<typeof request.agent>; let medId: string;
     beforeAll(async () => { owner = await login('demo-owner@trymed.test'); medId = (await db.one<any>(`SELECT id FROM medicines WHERE name='Ibuprofen Tablets'`)).id; });
 
-    it('takes the price from the catalogue, ignoring any price or expiry the pharmacy sends', async () => {
+    it('the pharmacy sets its own price and quantity; price can be changed later', async () => {
+      const mine = `(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`;
+      const before = await db.one<any>(`SELECT quantity, selling_price_paise p, mrp_paise m FROM pharmacy_inventory WHERE medicine_id=$1 AND pharmacy_id=${mine}`, [medId]);
+      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7 }).expect(400); // price is required
+      await owner.post('/partner/inventory').send({ medicineId: medId, price: 0, quantity: 7 }).expect(400);
+      await owner.post('/partner/inventory').send({ medicineId: medId, price: 44.5, quantity: 7 }).expect(201);
+      let row = (await owner.get('/partner/inventory?q=Ibuprofen').expect(200)).body[0];
+      expect(row.sellingPricePaise).toBe(4450); expect(row.quantity).toBe(7);
+      await owner.patch(`/partner/inventory/${row.id}`).send({ price: 40 }).expect(200);
+      row = (await owner.get('/partner/inventory?q=Ibuprofen').expect(200)).body[0];
+      expect(row.sellingPricePaise).toBe(4000);
       const cat = await owner.get('/partner/catalogue?q=Ibuprofen').expect(200);
-      expect(cat.body[0].mrpPaise).toBeGreaterThan(0);
-      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7, sellingPrice: 1, mrp: 1, expiryDate: '2030-01-01' }).expect(400);
-      const before = (await db.one<any>(`SELECT quantity FROM pharmacy_inventory WHERE medicine_id=$1 AND pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`, [medId])).quantity;
-      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7 }).expect(201);
-      const list = await owner.get('/partner/inventory?q=Ibuprofen').expect(200);
-      expect(list.body[0].sellingPricePaise).toBe(cat.body[0].mrpPaise);
-      expect(list.body[0].quantity).toBe(7);
       expect(cat.body[0].alreadyListed).toBe(true);
-      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: before }).expect(201); // put the demo stock back
+      await db.query(`UPDATE pharmacy_inventory SET quantity=$2, selling_price_paise=$3, mrp_paise=$4 WHERE id=$1`, [row.id, before.quantity, before.p, before.m]); // put the demo data back
     });
 
-    it('hides a product that has no price yet from the pharmacy catalogue', async () => {
-      const m = await db.one<any>(`INSERT INTO medicines (name, strength, pack_size) VALUES ('Unpriced Test Item','1 mg','Strip') RETURNING id`);
-      const cat = await owner.get('/partner/catalogue?q=Unpriced').expect(200);
-      expect(cat.body.length).toBe(0);
-      await owner.post('/partner/inventory').send({ medicineId: m.id, quantity: 1 }).expect(400);
+    it('lists any active catalogue product, even a brand-new one the admin only named', async () => {
+      const m = await db.one<any>(`INSERT INTO medicines (name, strength, pack_size) VALUES ('Name Only Test Item','1 mg','Strip') RETURNING id`);
+      const cat = await owner.get('/partner/catalogue?q=Name Only').expect(200);
+      expect(cat.body.length).toBe(1);
       await db.query(`DELETE FROM medicines WHERE id=$1`, [m.id]);
     });
 
@@ -150,14 +152,14 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
     it('staff of one pharmacy cannot touch another pharmacy\'s inventory', async () => {
       const other = await db.one<any>(`SELECT i.id FROM pharmacy_inventory i JOIN pharmacies p ON p.id=i.pharmacy_id WHERE p.name='Demo Pharmacy - Okhla' LIMIT 1`);
       await owner.post(`/partner/inventory/${other.id}/adjust`).send({ delta: 1, reason: 'sneaky' }).expect(404);
-      await owner.patch(`/partner/inventory/${other.id}`).send({ isAvailable: false }).expect(404);
+      await owner.patch(`/partner/inventory/${other.id}`).send({ price: 1 }).expect(404);
     });
 
     it('imports CSV, reporting unknown medicines instead of inventing them; exports CSV', async () => {
-      const csv = 'name,strength,pack_size,quantity\nParacetamol Tablets,500 mg,Strip of 15 tablets,40\nMade Up Drug,10 mg,Strip,5\nCetirizine Tablets,10 mg,Strip of 10 tablets,-5';
-      const pm = (await db.one<any>(`SELECT i.id, i.quantity FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE m.name='Paracetamol Tablets' AND i.pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`));
+      const csv = 'name,strength,pack_size,price,quantity\nParacetamol Tablets,500 mg,Strip of 15 tablets,30,40\nMade Up Drug,10 mg,Strip,9,5\nCetirizine Tablets,10 mg,Strip of 10 tablets,35,-5';
+      const pm = (await db.one<any>(`SELECT i.id, i.quantity, i.selling_price_paise p, i.mrp_paise m FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE m.name='Paracetamol Tablets' AND i.pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`));
       const r = await owner.post('/partner/inventory-import').send({ csv }).expect(201);
-      await db.query(`UPDATE pharmacy_inventory SET quantity=$2 WHERE id=$1`, [pm.id, pm.quantity]);
+      await db.query(`UPDATE pharmacy_inventory SET quantity=$2, selling_price_paise=$3, mrp_paise=$4 WHERE id=$1`, [pm.id, pm.quantity, pm.p, pm.m]);
       expect(r.body.imported).toBe(1);
       expect(r.body.errors.length).toBe(2);
       const ex = await owner.get('/partner/inventory-export.csv').expect(200);

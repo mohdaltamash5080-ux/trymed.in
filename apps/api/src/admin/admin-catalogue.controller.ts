@@ -1,6 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import { IsBoolean, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AdminRoles, AuthGuard, CurrentUser, Roles } from '../auth/auth.guard';
 import { DbService } from '../db/db.service';
 
@@ -9,7 +8,6 @@ class MedicineDto {
   @IsString() @MinLength(2) @MaxLength(150) name: string;
   @opt() @IsString() @MaxLength(100) brand?: string; @opt() @IsString() @MaxLength(150) genericName?: string; @opt() @IsString() @MaxLength(150) manufacturer?: string;
   @opt() @IsString() @MaxLength(300) composition?: string; @opt() @IsString() @MaxLength(60) strength?: string; @opt() @IsString() @MaxLength(80) packSize?: string; @opt() @IsString() @MaxLength(200) storage?: string;
-  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter the MRP in rupees, for example 42.50' }) @Min(0.01, { message: 'MRP must be more than zero' }) @Max(1000000) mrp: number;
   @Matches(/^[a-z0-9-]+$/) categorySlug: string;
   @IsBoolean() requiresPrescription: boolean; @IsBoolean() isRestricted: boolean; @IsBoolean() requiresColdChain: boolean;
 }
@@ -25,7 +23,7 @@ export class AdminCatalogueController {
   @Get('categories') categories() { return this.db.query(`SELECT slug, name FROM medicine_categories ORDER BY sort_order, name`); }
 
   @Get() list(@Query('q') q = '', @Query('inactive') inactive?: string) {
-    return this.db.query(`SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.manufacturer, m.composition, m.strength, m.pack_size AS "packSize", m.storage, m.mrp_paise AS "mrpPaise", c.slug AS "categorySlug", c.name AS "categoryName",
+    return this.db.query(`SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.manufacturer, m.composition, m.strength, m.pack_size AS "packSize", m.storage, c.slug AS "categorySlug", c.name AS "categoryName",
         m.requires_prescription AS "requiresPrescription", m.is_restricted AS "isRestricted", m.requires_cold_chain AS "requiresColdChain", m.is_active AS "isActive", m.is_demo AS "isDemo",
         (SELECT count(*)::int FROM pharmacy_inventory i WHERE i.medicine_id=m.id) AS "pharmacyCount"
       FROM medicines m LEFT JOIN medicine_categories c ON c.id=m.category_id
@@ -37,13 +35,13 @@ export class AdminCatalogueController {
     if (d.isRestricted && !d.requiresPrescription) throw new BadRequestException('A restricted medicine must also require a prescription');
     const cat = await this.db.one<any>(`SELECT id FROM medicine_categories WHERE slug=$1`, [d.categorySlug]);
     if (!cat) throw new BadRequestException('Unknown category');
-    return [cat.id, d.name.trim(), clean(d.brand), clean(d.genericName), clean(d.manufacturer), clean(d.composition), clean(d.strength), clean(d.packSize), clean(d.storage), d.requiresPrescription, d.isRestricted, d.requiresColdChain, Math.round(d.mrp * 100)];
+    return [cat.id, d.name.trim(), clean(d.brand), clean(d.genericName), clean(d.manufacturer), clean(d.composition), clean(d.strength), clean(d.packSize), clean(d.storage), d.requiresPrescription, d.isRestricted, d.requiresColdChain];
   }
 
   @Post() async create(@CurrentUser() u: U, @Body() d: MedicineDto) {
     const v = await this.values(d);
     try {
-      const r = await this.db.one<any>(`INSERT INTO medicines (category_id, name, brand, generic_name, manufacturer, composition, strength, pack_size, storage, requires_prescription, is_restricted, requires_cold_chain, mrp_paise) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, v);
+      const r = await this.db.one<any>(`INSERT INTO medicines (category_id, name, brand, generic_name, manufacturer, composition, strength, pack_size, storage, requires_prescription, is_restricted, requires_cold_chain) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, v);
       await this.audit(u.id, 'catalogue.create', r.id); return { id: r.id };
     } catch (e: any) { if (e.code === '23505') throw new ConflictException('A medicine with the same name, brand, strength and pack size already exists'); throw e; }
   }
@@ -51,10 +49,8 @@ export class AdminCatalogueController {
   @Put(':id') async update(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: MedicineDto) {
     const v = await this.values(d);
     try {
-      const r = await this.db.one(`UPDATE medicines SET category_id=$2, name=$3, brand=$4, generic_name=$5, manufacturer=$6, composition=$7, strength=$8, pack_size=$9, storage=$10, requires_prescription=$11, is_restricted=$12, requires_cold_chain=$13, mrp_paise=$14, updated_at=now() WHERE id=$1 RETURNING id`, [id, ...v]);
+      const r = await this.db.one(`UPDATE medicines SET category_id=$2, name=$3, brand=$4, generic_name=$5, manufacturer=$6, composition=$7, strength=$8, pack_size=$9, storage=$10, requires_prescription=$11, is_restricted=$12, requires_cold_chain=$13, updated_at=now() WHERE id=$1 RETURNING id`, [id, ...v]);
       if (!r) throw new NotFoundException();
-      // One price for everyone: the new MRP applies to every pharmacy's listing straight away (open orders keep the price they were placed at).
-      await this.db.query(`UPDATE pharmacy_inventory SET mrp_paise=$2, selling_price_paise=$2 WHERE medicine_id=$1`, [id, v[12]]);
     } catch (e: any) { if (e.code === '23505') throw new ConflictException('A medicine with the same name, brand, strength and pack size already exists'); throw e; }
     await this.audit(u.id, 'catalogue.update', id); return { ok: true };
   }

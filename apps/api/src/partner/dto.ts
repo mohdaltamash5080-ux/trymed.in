@@ -27,11 +27,13 @@ export class RegisterPharmacyDto {
 
 export class AddInventoryDto {
   @IsUUID() medicineId: string;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter the price in rupees, for example 42.50' }) @Min(0.01, { message: 'Price must be more than zero' }) @Max(1000000) price: number;  // rupees
   @Type(() => Number) @IsInt() @Min(0) @Max(100000) quantity: number;
 }
 
 export class UpdateInventoryDto {
-  @IsBoolean() isAvailable: boolean;
+  @IsOptional() @IsBoolean() isAvailable?: boolean;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1000000) price?: number;
 }
 
 export class AdjustStockDto {

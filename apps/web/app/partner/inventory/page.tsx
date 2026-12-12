@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
-interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; alreadyListed: boolean }
+interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; alreadyListed: boolean }
 interface Item { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; sellingPricePaise: number; quantity: number; reserved: number; isAvailable: boolean; nearestExpiry: string | null }
 
 export default function Inventory() {
@@ -14,7 +14,7 @@ export default function Inventory() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adding, setAdding] = useState(false); const [cat, setCat] = useState<Cat[]>([]); const [cq, setCq] = useState('');
-  const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState('');
+  const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState(''); const [price, setPrice] = useState('');
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
 
@@ -29,9 +29,14 @@ export default function Inventory() {
     const reason = prompt('Reason for this adjustment (required):'); if (!reason) return;
     act(() => api(`/partner/inventory/${i.id}/adjust`, { method: 'POST', body: JSON.stringify({ delta, reason }) }), 'Stock updated');
   };
+  const changePrice = (i: Item) => {
+    const p = prompt(`New price in ₹ for ${i.name} (now ${rupees(i.sellingPricePaise)}):`, String(i.sellingPricePaise / 100)); if (!p) return;
+    const n = Number(p); if (!Number.isFinite(n) || n <= 0) return setMsg({ ok: false, text: 'Enter a price above zero' });
+    act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ price: n }) }), 'Price updated');
+  };
   const submitAdd = (e: React.FormEvent) => { e.preventDefault(); if (!pick) return; act(async () => {
-    await api('/partner/inventory', { method: 'POST', body: JSON.stringify({ medicineId: pick.id, quantity: Number(qty) }) });
-    setPick(null); setQty(''); setCq('');
+    await api('/partner/inventory', { method: 'POST', body: JSON.stringify({ medicineId: pick.id, price: Number(price), quantity: Number(qty) }) });
+    setPick(null); setQty(''); setPrice(''); setCq('');
   }, `${pick.name} added to your products`); };
   const importFile = async (f?: File) => { if (!f) return; const csv = await f.text();
     setImportErrors([]); try { const r = await api('/partner/inventory-import', { method: 'POST', body: JSON.stringify({ csv }) }); setImportErrors(r.errors); setMsg({ ok: r.errors.length === 0, text: `Imported ${r.imported} row(s)${r.errors.length ? `, ${r.errors.length} skipped` : ''}` }); load(); } catch (e: any) { setMsg({ ok: false, text: e.message }); } };
@@ -55,19 +60,20 @@ export default function Inventory() {
         <div className="card space-y-3 p-4">
           <div><label htmlFor="cq" className="text-sm font-medium">Search the TRYMED catalogue</label>
             <input id="cq" className="input mt-1" value={cq} onChange={(e) => { setCq(e.target.value); setPick(null); }} placeholder="Type a medicine or product name, e.g. Dolo" autoComplete="off" />
-            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. Prices are set by TRYMED. Products missing from the catalogue are added by TRYMED admins.</p></div>
-          {!pick && (cat.length === 0 ? <p className="text-sm text-muted">{cq ? 'No product found. TRYMED admins add new products to the catalogue.' : 'Start typing to search.'}</p> : (
+            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You set your own price and quantity. Products missing from the catalogue are added by TRYMED admins.</p></div>
+          {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found. TRYMED admins add new products to the catalogue.</p> : (
             <ul className="divide-y divide-line rounded border border-line">
               {cat.map((m) => (
-                <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
+                <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); setPrice(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
                   <span><b>{m.name}</b>{m.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}<span className="block text-xs text-muted">{[m.strength && m.strength !== '-' ? m.strength : null, m.packSize].filter(Boolean).join(' · ')}</span></span>
-                  <span className="shrink-0 text-right text-xs">{rupees(m.mrpPaise)}<span className="block text-muted">{m.alreadyListed ? 'In your list' : 'Select'}</span></span></button></li>
+                  <span className="shrink-0 text-right text-xs text-muted">{m.alreadyListed ? 'In your list' : 'Select'}</span></button></li>
               ))}
             </ul>))}
           {pick && (
             <form onSubmit={submitAdd} className="flex flex-wrap items-end gap-3 rounded border border-brand/30 bg-brand-mint p-3">
-              <div className="min-w-[10rem] flex-1"><div className="font-semibold">{pick.name}</div><div className="text-xs text-muted">{[pick.strength && pick.strength !== '-' ? pick.strength : null, pick.packSize].filter(Boolean).join(' · ')} · Price {rupees(pick.mrpPaise)}</div></div>
-              <div><label htmlFor="qty" className="text-sm font-medium">How many do you have?</label><input id="qty" className="input mt-1 w-36" type="number" inputMode="numeric" min={0} max={100000} step={1} required autoFocus value={qty} onChange={(e) => setQty(e.target.value)} /></div>
+              <div className="min-w-[10rem] flex-1"><div className="font-semibold">{pick.name}</div><div className="text-xs text-muted">{[pick.strength && pick.strength !== '-' ? pick.strength : null, pick.packSize].filter(Boolean).join(' · ')}</div></div>
+              <div><label htmlFor="price" className="text-sm font-medium">Your price (₹)</label><input id="price" className="input mt-1 w-32" type="number" inputMode="decimal" min={0.01} step="0.01" required autoFocus value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+              <div><label htmlFor="qty" className="text-sm font-medium">How many do you have?</label><input id="qty" className="input mt-1 w-36" type="number" inputMode="numeric" min={0} max={100000} step={1} required value={qty} onChange={(e) => setQty(e.target.value)} /></div>
               <button className="btn-primary">Add to my products</button>
               <button type="button" className="btn-outline" onClick={() => setPick(null)}>Change</button>
             </form>)}
@@ -80,7 +86,7 @@ export default function Inventory() {
           <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted"><tr><th className="p-3">Product</th><th>Price</th><th>Stock</th><th>Status</th><th className="pr-3 text-right">Actions</th></tr></thead>
           <tbody className="divide-y divide-line">
             {items === null ? <tr><td colSpan={5} className="p-4"><div className="skeleton h-6" /></td></tr>
-              : items.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">No products yet. Tap “Add product”, search the catalogue and enter how many you have.</td></tr>
+              : items.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">No products yet. Tap “Add product”, search the catalogue, then enter your price and how many you have.</td></tr>
               : items.map((i) => (
                 <tr key={i.id}>
                   <td className="p-3"><div className="font-semibold">{i.name}{i.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}</div><div className="text-xs text-muted">{[i.strength !== '-' ? i.strength : null, i.packSize].filter(Boolean).join(' · ')}</div></td>
@@ -89,6 +95,7 @@ export default function Inventory() {
                   <td>{i.isAvailable ? 'Listed' : 'Hidden'}</td>
                   <td className="space-x-2 whitespace-nowrap pr-3 text-right">
                     <button className="font-semibold text-brand hover:underline" onClick={() => adjust(i)}>Stock</button>
+                    <button className="font-semibold text-brand hover:underline" onClick={() => changePrice(i)}>Price</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ isAvailable: !i.isAvailable }) }), i.isAvailable ? 'Product hidden' : 'Product listed')}>{i.isAvailable ? 'Hide' : 'List'}</button>
                     <button aria-label={`Stock history for ${i.name}`} className="align-middle text-muted hover:text-charcoal" onClick={() => showHist(i)}><History size={14} /></button>
                   </td>
