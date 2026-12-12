@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { distance } from '@/lib/format';
 import { useLocation } from '@/lib/location';
 import { useRequireAuth } from '@/lib/useRequireAuth';
+import { useCart } from '@/lib/cart';
 
 export default function NewPrescription() {
   const { user } = useRequireAuth();
@@ -16,6 +17,11 @@ export default function NewPrescription() {
   const [instructions, setInstructions] = useState(''); const [consent, setConsent] = useState(false);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const eligible = (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable);
+  const { clearRx } = useCart();
+  const [fromCart, setFromCart] = useState<string | null>(null);
+  useEffect(() => { if (fromCart && !pharmacyId && eligible.some((p) => p.id === fromCart)) setPharmacyId(fromCart); }, [fromCart, eligible.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Coming from checkout: list the medicines in the note and pre-select the cart's pharmacy.
+  useEffect(() => { const sp = new URLSearchParams(window.location.search); if (sp.get('from') !== 'cart') return; const ph = sp.get('pharmacy'); const meds = sp.get('meds'); if (ph) setFromCart(ph); if (meds) setInstructions(`Please quote these medicines: ${meds}`.slice(0, 500)); }, []);
   const chosen = eligible.find((p) => p.id === pharmacyId);
 
   useEffect(() => { if (user) api<any[]>('/patients').then(setPatients).catch(() => {}); }, [user]);
@@ -48,6 +54,7 @@ export default function NewPrescription() {
       const res = await fetch('/api/prescriptions', { method: 'POST', body: fd, credentials: 'include' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(Array.isArray(body.message) ? body.message.join('. ') : body.message || 'Upload failed');
+      if (fromCart && fromCart === pharmacyId) clearRx(fromCart); // the prescription now carries these requests
       router.push(`/prescriptions/${body.id}`);
     } catch (err: any) { setError(err.message); setBusy(false); }
   };

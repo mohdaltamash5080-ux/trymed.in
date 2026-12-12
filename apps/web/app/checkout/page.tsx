@@ -1,12 +1,13 @@
 'use client';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { useLocation } from '@/lib/location';
 import { rupees, slotLabel, whenLabel } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
-import { MapPin } from 'lucide-react';
+import { FileText, MapPin } from 'lucide-react';
 import { MAPS_KEY } from '@/lib/maps';
 import { MapPicker } from '@/components/MapPicker';
 
@@ -23,7 +24,18 @@ function Checkout() {
   const [form, setForm] = useState({ label: 'home', line1: '', pincode: '' }); const [adding, setAdding] = useState(false);
   const [when, setWhen] = useState<'now' | 'later'>('now'); const [slotDays, setSlotDays] = useState<{ date: string; slots: { startsAt: string; endsAt: string }[] }[] | null>(null); const [dayIdx, setDayIdx] = useState(0); const [slot, setSlot] = useState('');
   const key = useMemo(() => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), []);
-  const lines = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId).map((i) => ({ medicineId: i.medicineId, quantity: i.qty })), [items, pharmacyId]);
+  // Prescription-only items cannot be bought directly: they go through a prescription and a pharmacist's quotation. The rest can be ordered now.
+  const rxItems = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId && i.requiresPrescription), [items, pharmacyId]);
+  const lines = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId && !i.requiresPrescription).map((i) => ({ medicineId: i.medicineId, quantity: i.qty })), [items, pharmacyId]);
+  const rxHref = `/prescriptions/new?from=cart&pharmacy=${pharmacyId ?? ''}&meds=${encodeURIComponent(rxItems.map((i) => `${i.name} x${i.qty}`).join(', '))}`;
+  const rxPanel = rxItems.length > 0 && (
+    <section className="card border-danger/30 p-4" aria-label="Prescription needed">
+      <h2 className="flex items-center gap-2 font-bold"><FileText size={18} className="text-danger" /> Prescription needed</h2>
+      <p className="mt-1 text-sm text-muted">{rxItems.length === 1 ? 'This medicine is' : 'These medicines are'} sold only against a valid prescription, so {rxItems.length === 1 ? 'it' : 'they'} cannot be ordered directly. Upload your prescription; a registered pharmacist checks it and sends you a quote to approve.</p>
+      <ul className="mt-2 list-disc pl-5 text-sm">{rxItems.map((i) => <li key={i.medicineId}>{i.name} × {i.qty}</li>)}</ul>
+      <Link href={rxHref} className="btn-primary mt-3"><FileText size={16} /> Upload prescription</Link>
+      {lines.length > 0 && <p className="mt-2 text-xs text-muted">The other items in your cart can be ordered now. These stay in your cart until you upload.</p>}
+    </section>);
 
   const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
   useEffect(() => { if (user) { loadAddrs().catch(() => setAddrs([])); api('/payments/config').then(setPayCfg).catch(() => setPayCfg({ available: false })); } }, [user]);
@@ -59,11 +71,13 @@ function Checkout() {
   };
 
   if (!user) return <div className="skeleton h-40" />;
+  if (!quotationId && !lines.length && rxItems.length) return <div className="mx-auto max-w-xl space-y-4"><h1 className="text-xl font-bold">Checkout</h1>{rxPanel}<a className="text-sm font-semibold text-brand hover:underline" href="/cart">Back to cart</a></div>;
   if (!quotationId && !lines.length) return <div className="card mx-auto max-w-md p-8 text-center text-sm">Nothing to check out. <a className="font-semibold text-brand" href="/cart">Back to cart</a></div>;
   return (
     <div className="mx-auto grid max-w-4xl gap-5 md:grid-cols-[1fr_340px]">
       <div className="space-y-4">
         <h1 className="text-xl font-bold">Checkout</h1>
+        {rxPanel}
         <section className="card p-4">
           <h2 className="font-bold">Delivery address</h2>
           {addrs === null ? <div className="skeleton mt-2 h-12" /> : addrs.length === 0 && !adding ? <p className="mt-2 text-sm text-muted">Add an address to continue.</p> : (

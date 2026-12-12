@@ -55,7 +55,7 @@ export default function MedicinePage() {
 
         {d.requiresPrescription && (
           <div className="mt-4 flex gap-3 rounded border border-danger/30 bg-danger/5 p-3 text-sm"><AlertTriangle size={18} className="mt-0.5 shrink-0 text-danger" />
-            <div><p className="font-semibold">This medicine is supplied only against a valid prescription.</p><p className="mt-0.5 text-muted">A pharmacist verifies your prescription before it is dispensed. A callback cannot replace a prescription.</p>
+            <div><p className="font-semibold">This medicine is supplied only against a valid prescription.</p><p className="mt-0.5 text-muted">A pharmacist verifies your prescription before it is dispensed. A callback cannot replace a prescription. You can add it to your cart and upload the prescription at checkout.</p>
               <Link href="/prescriptions/new" className="btn-outline mt-2 !h-8"><FileText size={14} /> Upload prescription</Link></div></div>
         )}
 
@@ -66,7 +66,7 @@ export default function MedicinePage() {
               <li key={o.pharmacyId} className="card flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0"><p className="truncate text-sm font-semibold">{o.pharmacyName}</p><p className="text-xs text-muted">{o.available <= 5 ? `Only ${o.available} left` : 'In stock'}</p></div>
                 <div className="text-right leading-tight"><div className="font-extrabold">{rupees(o.sellingPricePaise)}</div>{discountPct(o.mrpPaise, o.sellingPricePaise) > 0 && <div className="text-xs text-muted"><span className="line-through">{rupees(o.mrpPaise)}</span> · {discountPct(o.mrpPaise, o.sellingPricePaise)}% off</div>}</div>
-                {d.requiresPrescription ? null : <button className="btn-primary !h-9" onClick={() => add({ medicineId: d.id, name: d.name, pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, pricePaise: o.sellingPricePaise, mrpPaise: o.mrpPaise, requiresPrescription: false })}>Add to Cart</button>}
+                <button className="btn-primary !h-9" onClick={() => add({ medicineId: d.id, name: d.name, pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, pricePaise: o.sellingPricePaise, mrpPaise: o.mrpPaise, requiresPrescription: d.requiresPrescription })}>Add to Cart</button>
               </li>
             ))}
           </ul>

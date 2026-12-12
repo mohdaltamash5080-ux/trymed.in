@@ -12,7 +12,7 @@ export function PharmacyCard({ p }: { p: Pharmacy }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <h3 className="truncate text-sm font-semibold">{p.name}</h3>
-          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${p.openNow ? 'bg-brand-mint text-brand' : 'bg-black/5 text-muted'}`}>{p.openNow ? 'Open' : 'Closed'}</span>
+          <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.openNow ? 'bg-brand-mint text-brand' : 'bg-black/5 text-muted'}`}><span className={`h-1.5 w-1.5 rounded-full ${p.openNow ? 'bg-brand' : 'bg-muted/60'}`} />{p.openNow ? 'Open' : `Opens ${p.opensAt}`}</span>
         </div>
         <p className="mt-0.5 text-xs text-muted">{p.locality} · {distance(p.distanceMeters)}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">

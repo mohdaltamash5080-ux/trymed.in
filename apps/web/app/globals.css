@@ -12,16 +12,21 @@
   img, video, svg { max-width: 100%; }
   /* iOS Safari zooms the whole page when a field smaller than 16px gets focus, which makes the app shift and feel loose. */
   @media (max-width: 767px) { input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; } }
-  body { @apply font-sans antialiased; }
+  body { @apply font-sans antialiased; font-size: 15px; line-height: 1.55; font-feature-settings: 'cv11', 'ss01'; }
+  h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
+  p { text-wrap: pretty; }
   :focus-visible { outline: 2px solid #146C43; outline-offset: 2px; }
 }
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded px-4 h-10 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
-  .btn-primary { @apply btn bg-brand text-white hover:bg-brand-dark; }
-  .btn-outline { @apply btn border border-brand text-brand bg-white hover:bg-brand-mint; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 h-10 text-sm font-semibold transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-px; }
+  .btn-primary { @apply btn bg-brand text-white shadow-card hover:bg-brand-dark; }
+  .btn-outline { @apply btn border border-brand/70 text-brand bg-white hover:bg-brand-mint hover:border-brand; }
   .btn-ghost { @apply btn text-charcoal hover:bg-black/5; }
-  .card { @apply bg-white border border-line rounded-lg; }
-  .input { @apply h-10 w-full rounded border border-line bg-white px-3 text-sm placeholder:text-muted focus:border-brand; }
+  .card { @apply bg-white border border-line rounded-lg shadow-card; }
+  a.card, button.card { @apply transition duration-150 hover:border-brand/60 hover:shadow-lift; }
+  .input { @apply h-10 w-full rounded-md border border-line bg-white px-3 text-sm placeholder:text-muted transition focus:border-brand focus:ring-2 focus:ring-brand/15; }
+  .section-title { @apply text-lg font-bold sm:text-xl; }
+  .see-all { @apply text-sm font-semibold text-brand hover:underline; }
   .skeleton { @apply animate-pulse rounded bg-black/[0.06]; }
 }
 
@@ -50,6 +55,9 @@ html.dark { color-scheme: dark; background: #0F1511; color: #E6EAE7; }
 .dark .btn-outline { background-color: transparent; color: #5CC48D; border-color: #3E9E6E; }
 .dark .btn-outline:hover { background-color: #1B2A21; }
 .dark .btn-ghost { color: #E6EAE7; }
+.dark .card { box-shadow: none; }
+.dark .bg-brand-soft { background-color: #24382C; }
+.dark .ring-brand\/15:focus { --tw-ring-color: rgb(92 196 141 / 0.25); }
 
 /* ---------- Opening animation ---------- */
 .splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: linear-gradient(135deg, #1F9468, #126657); color: #fff; pointer-events: none; animation: splash-out 0.45s ease 1.5s forwards; }
@@ -65,3 +73,9 @@ html.dark { color-scheme: dark; background: #0F1511; color: #E6EAE7; }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 html.no-splash .splash { display: none; }
 @media (prefers-reduced-motion: reduce) { .splash { display: none; } }
+
+/* ---------- Home hero: one quiet reveal on first load ---------- */
+@keyframes hero-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.hero-in { animation: hero-in 0.5s ease-out 0.05s both; }
+@media (prefers-reduced-motion: reduce) { .hero-in { animation: none; } }
+.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }

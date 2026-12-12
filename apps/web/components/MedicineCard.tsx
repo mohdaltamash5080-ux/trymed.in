@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { FileText, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Medicine } from '@/lib/api';
 import { discountPct, rupees } from '@/lib/format';
 import { useCart } from '@/lib/cart';
@@ -13,11 +13,11 @@ export function MedicineCard({ m }: { m: Medicine }) {
   const off = discountPct(m.mrpPaise, m.minPricePaise);
 
   return (
-    <div className="card flex flex-col p-3">
+    <div className="card flex flex-col p-3 transition duration-150 hover:shadow-lift">
       <Link href={`/medicine/${m.id}`} className="block">
-        <div className="relative flex h-28 items-center justify-center rounded bg-brand-mint text-brand">
-          <Icon size={40} strokeWidth={1.5} aria-hidden />
-          {off > 0 && <span className="absolute left-0 top-2 rounded-r bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white">{off}% OFF</span>}
+        <div className="relative flex h-28 items-center justify-center rounded-md bg-brand-mint text-brand">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/80 dark:bg-white/5"><Icon size={32} strokeWidth={1.5} aria-hidden /></span>
+          {off > 0 && <span className="absolute left-0 top-2 rounded-r bg-accent px-1.5 py-0.5 text-[11px] font-bold text-charcoal">{off}% off</span>}
           {m.requiresPrescription && <span className="absolute right-1.5 top-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-danger ring-1 ring-danger/30">Rx</span>}
         </div>
         <h3 className="mt-2 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug">{m.name}</h3>
@@ -25,19 +25,17 @@ export function MedicineCard({ m }: { m: Medicine }) {
       </Link>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div className="leading-tight">
-          <div className="text-base font-extrabold">{rupees(m.minPricePaise)}</div>
+          <div className="text-[17px] font-extrabold">{rupees(m.minPricePaise)}</div>
           {off > 0 && <div className="text-xs text-muted line-through">{rupees(m.mrpPaise)}</div>}
         </div>
-        {m.requiresPrescription ? (
-          <Link href="/prescriptions/new" className="btn-outline !h-8 !px-2.5 text-xs"><FileText size={14} /> Prescription</Link>
-        ) : inCart ? (
+        {inCart ? (
           <div className="flex h-8 items-center rounded bg-brand text-white">
             <button className="px-2 text-lg leading-none" aria-label="Decrease quantity" onClick={() => setQty(m.id, inCart.qty - 1)}>−</button>
             <span className="min-w-5 text-center text-sm font-bold">{inCart.qty}</span>
             <button className="px-2 text-lg leading-none" aria-label="Increase quantity" onClick={() => setQty(m.id, inCart.qty + 1)}>+</button>
           </div>
         ) : (
-          <button className="btn-outline !h-8 !px-3 text-xs font-bold uppercase" onClick={() => add({ medicineId: m.id, name: m.name, pharmacyId: m.bestPharmacyId, pharmacyName: m.bestPharmacyName, pricePaise: m.minPricePaise, mrpPaise: m.mrpPaise, requiresPrescription: false })}>
+          <button className="btn-primary !h-8 !px-3 text-xs" onClick={() => add({ medicineId: m.id, name: m.name, pharmacyId: m.bestPharmacyId, pharmacyName: m.bestPharmacyName, pricePaise: m.minPricePaise, mrpPaise: m.mrpPaise, requiresPrescription: m.requiresPrescription })}>
             <Plus size={14} /> Add
           </button>
         )}

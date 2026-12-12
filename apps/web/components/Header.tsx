@@ -48,7 +48,7 @@ export function Header() {
             <ChevronDown size={12} className="shrink-0" />
           </span>
         </button>
-        <div className="order-last w-full md:order-none md:max-w-xl md:flex-1"><SearchBar /></div>
+        {pathname !== '/' && <div className="order-last w-full md:order-none md:max-w-xl md:flex-1"><SearchBar /></div>} {/* the home page has its own search in the top section */}
         <nav className="ml-auto flex items-center gap-1" aria-label="Account">
           <Link href="/info/help-centre" className="btn-ghost hidden !px-2 lg:inline-flex"><Headphones size={18} /> Support</Link>
           {user
