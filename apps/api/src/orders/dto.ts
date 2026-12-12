@@ -13,6 +13,7 @@ export class CheckoutDto {
   @IsOptional() @IsUUID() quotationId?: string;           // prescription checkout
   @IsIn(['cod', 'online']) paymentMethod: string;
   @IsOptional() @IsString() @MaxLength(64) idempotencyKey?: string;
+  @IsOptional() @IsInt() @Min(0) expectedDeliveryFeePaise?: number;   // the fee the customer saw; the order is refused if it changed
 }
 
 export class CancelDto { @IsOptional() @IsString() @MaxLength(300) reason?: string; }

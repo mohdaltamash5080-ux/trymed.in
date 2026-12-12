@@ -58,6 +58,11 @@ describe('Admin analytics, settings, settlements and support', () => {
     await admin.put('/admin/settings').send({ platformFeePaise: 700 }).expect(200);
     const p = await cust.post('/orders/preview').send({ addressId, pharmacyId: jamia, items: [{ medicineId: medId, quantity: 1 }], paymentMethod: 'cod' }).expect(201);
     expect(p.body.platformFeePaise).toBe(700);
+    expect(p.body).toMatchObject({ demandLevel: 'normal', etaExtraMinutes: 0 });
+    // busy-time settings must be consistent, and an order whose confirmed delivery fee no longer matches is refused, not charged differently
+    await admin.put('/admin/settings').send({ busyAtRatio10: 50, veryBusyAtRatio10: 40 }).expect(400);
+    await admin.put('/admin/settings').send({ busyFeePaise: 100 }).expect(400);
+    await cust.post('/orders').send({ addressId, pharmacyId: jamia, items: [{ medicineId: medId, quantity: 1 }], paymentMethod: 'cod', expectedDeliveryFeePaise: p.body.deliveryFeePaise + 1000 }).expect(409);
     expect((await db.one<any>(`SELECT 1 AS x FROM audit_logs WHERE action='settings.update' ORDER BY id DESC LIMIT 1`))).toBeTruthy();
   });
 

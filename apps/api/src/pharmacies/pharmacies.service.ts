@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service';
+import { DemandService } from '../settings/settings.service';
 import { estimateDeliveryMinutes, isOpenNow } from '../common/eligibility';
 
 export interface NearbyResult {
@@ -10,7 +11,7 @@ export interface NearbyResult {
 
 @Injectable()
 export class PharmaciesService {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly demand: DemandService) {}
 
   async nearby(lat: number, lng: number, limit = 12): Promise<NearbyResult> {
     // Only approved, order-accepting pharmacies whose own coverage radius includes the point.
@@ -30,6 +31,7 @@ export class PharmaciesService {
       [lat, lng, limit],
     );
 
+    const extra = (await this.demand.current()).extraMinutes;
     const pharmacies = rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -41,7 +43,7 @@ export class PharmaciesService {
       closesAt: r.closes_at.slice(0, 5),
       openNow: isOpenNow(r.opens_at, r.closes_at),
       pharmacistAvailable: r.pharmacist_available,
-      estimatedDeliveryMinutes: estimateDeliveryMinutes(r),
+      estimatedDeliveryMinutes: estimateDeliveryMinutes(r) + extra,
       isDemo: r.is_demo,
       rating: null, // no genuine ratings exist yet; never fabricated
     }));

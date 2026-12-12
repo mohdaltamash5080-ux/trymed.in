@@ -15,7 +15,7 @@ function Checkout() {
   const { items, clearPharmacy } = useCart(); const { loc, setModalOpen } = useLocation();
   const pharmacyId = sp.get('pharmacy'); const quotationId = sp.get('quotation');
   const [addrs, setAddrs] = useState<Addr[] | null>(null); const [addressId, setAddressId] = useState('');
-  const [preview, setPreview] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0); const [preview, setPreview] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<'cod' | 'online'>('cod'); const [payCfg, setPayCfg] = useState<any>(null);
   const [form, setForm] = useState({ label: 'home', line1: '', pincode: '' }); const [adding, setAdding] = useState(false);
   const key = useMemo(() => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), []);
@@ -30,16 +30,16 @@ function Checkout() {
     let off = false; setError('');
     api('/orders/preview', { method: 'POST', body: JSON.stringify(payload) }).then((p) => !off && setPreview(p)).catch((e) => { if (!off) { setPreview(null); setError(e.message); } });
     return () => { off = true; };
-  }, [addressId, payload, quotationId, lines.length]);
+  }, [addressId, payload, quotationId, lines.length, refresh]);
 
   const place = async () => {
     setBusy(true); setError('');
     try {
-      const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...payload, idempotencyKey: key }) });
+      const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...payload, idempotencyKey: key, expectedDeliveryFeePaise: preview?.deliveryFeePaise }) });
       if (pharmacyId) clearPharmacy(pharmacyId);
       if (o.payment) { try { sessionStorage.setItem(`pay:${o.id}`, JSON.stringify(o.payment)); } catch {} router.push(`/orders/${o.id}/pay`); }
       else router.push(`/orders/${o.id}?placed=1`);
-    } catch (e: any) { setError(e.message); setBusy(false); }
+    } catch (e: any) { setError(e.message); setBusy(false); if (e.status === 409) setRefresh((n) => n + 1); /* show the new fee and total */ }
   };
   const addAddress = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
@@ -80,9 +80,13 @@ function Checkout() {
         {!preview ? <p className="mt-2 text-sm text-muted">{addressId ? (error ? '' : 'Checking availability…') : 'Choose an address to see your total.'}</p> : (
           <>
             <ul className="mt-2 space-y-1 text-sm">{preview.items.map((i: any, n: number) => <li key={n} className="flex justify-between gap-2"><span className="truncate">{i.name} × {i.quantity}</span><span>{rupees(i.unitPricePaise * i.quantity)}</span></li>)}</ul>
+            {preview.demandLevel && preview.demandLevel !== 'normal' && (
+              <p role="status" className="mt-3 rounded border border-accent/40 bg-accent/10 p-2 text-xs text-charcoal">
+                <b>{preview.demandLevel === 'very_busy' ? 'Very high demand right now.' : 'High demand right now.'}</b> Delivery may take about {preview.etaExtraMinutes} minutes longer{preview.deliveryFeePaise > preview.baseDeliveryFeePaise ? ` and the delivery fee is higher (${rupees(preview.deliveryFeePaise)} instead of ${rupees(preview.baseDeliveryFeePaise)})` : ''}. Medicine prices are not affected.
+              </p>)}
             <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
               <div className="flex justify-between"><dt>Items</dt><dd>{rupees(preview.itemsTotalPaise)}</dd></div>
-              <div className="flex justify-between"><dt>Delivery fee</dt><dd>{preview.deliveryFeePaise === 0 ? 'Free' : rupees(preview.deliveryFeePaise)}</dd></div>
+              <div className="flex justify-between"><dt>Delivery fee{preview.demandLevel && preview.demandLevel !== 'normal' && preview.deliveryFeePaise > 0 ? ' (busy time)' : ''}</dt><dd>{preview.deliveryFeePaise === 0 ? 'Free' : rupees(preview.deliveryFeePaise)}</dd></div>
               <div className="flex justify-between"><dt>Platform fee</dt><dd>{rupees(preview.platformFeePaise)}</dd></div>
               <div className="flex justify-between border-t border-line pt-2 text-base font-extrabold"><dt>To pay</dt><dd>{rupees(preview.totalPaise)}</dd></div>
             </dl>

@@ -8,6 +8,10 @@ const FIELDS: [string, string, string][] = [
   ['platformFeePaise', 'Platform fee (paise)', 'Flat fee on every order.'], ['partnerEarningPaise', 'Partner earning: small orders (paise)', 'Paid for orders whose medicines total is below the first limit.'],
   ['earnLowUpToPaise', 'First limit: small orders below (paise)', 'Medicines total, for example 20000 = \u20b9200.'], ['earnMidPaise', 'Partner earning: medium orders (paise)', 'Paid for orders from the first limit up to the second limit.'],
   ['earnMidUpToPaise', 'Second limit: medium orders below (paise)', 'Medicines total, for example 50000 = \u20b9500.'], ['earnHighPaise', 'Partner earning: large orders (paise)', 'Paid for orders at or above the second limit.'],
+  ['surgeEnabled', 'Busy-time pricing (1 = on, 0 = off)', 'When many orders wait for few riders, the delivery fee and time estimate go up in two steps. Medicine prices never change.'],
+  ['busyMinWaiting', 'Busy-time: minimum orders waiting', 'Nothing changes unless at least this many orders are waiting for delivery.'],
+  ['busyAtRatio10', '"Busy" starts at (orders per rider \u00d7 10)', '20 = 2 waiting orders for each online rider.'], ['busyFeePaise', '"Busy" delivery fee (paise)', 'Replaces the normal delivery fee. Free-delivery orders stay free.'], ['busyExtraMinutes', '"Busy" extra delivery minutes', 'Added to the time estimate shown to customers.'],
+  ['veryBusyAtRatio10', '"Very busy" starts at (orders per rider \u00d7 10)', '40 = 4 waiting orders for each online rider.'], ['veryBusyFeePaise', '"Very busy" delivery fee (paise)', 'Must not be lower than the "busy" fee.'], ['veryBusyExtraMinutes', '"Very busy" extra delivery minutes', 'Must not be lower than the "busy" minutes.'],
   ['commissionBps', 'Commission on items value (basis points)', '1000 = 10%. Leave empty until the commercial terms are agreed; settlements cannot be created without it.'],
 ];
 

@@ -1,10 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
 import { CheckoutDto } from './dto';
 import { computeFees } from './fees';
-import { SettingsService } from '../settings/settings.service';
+import { DemandService, SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { releaseStock } from './stock';
 
@@ -14,7 +14,7 @@ const newNumber = () => `TM${new Date().toISOString().slice(2, 10).replace(/-/g,
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService) {}
+  constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService, private readonly demand: DemandService) {}
 
   /**
    * Re-validates everything on the server: prices come from inventory (or an accepted quotation), never from the client.
@@ -67,14 +67,15 @@ export class OrdersService {
       if (r.quantity - r.reserved_quantity < l.qty) throw new BadRequestException(`Only ${Math.max(0, r.quantity - r.reserved_quantity)} unit(s) of ${l.name} are available`);
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
-    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, ...computeFees(itemsTotal, await this.settings.get()) };
+    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, ...computeFees(itemsTotal, await this.settings.get(), await this.demand.current()) };
   }
 
   async preview(userId: string, d: CheckoutDto) {
     return this.db.tx(async (c) => {
       const p = await this.prepare(c, userId, d);
       return { pharmacyId: p.pharmacyId, items: p.lines.map((l) => ({ name: l.name, quantity: l.qty, unitPricePaise: l.price, mrpPaise: l.mrp, requiresPrescription: l.rx })),
-        itemsTotalPaise: p.itemsTotal, deliveryFeePaise: p.deliveryFeePaise, platformFeePaise: p.platformFeePaise, totalPaise: p.totalPaise, freeDeliveryAbovePaise: p.freeDeliveryAbovePaise };
+        itemsTotalPaise: p.itemsTotal, deliveryFeePaise: p.deliveryFeePaise, platformFeePaise: p.platformFeePaise, totalPaise: p.totalPaise, freeDeliveryAbovePaise: p.freeDeliveryAbovePaise,
+        demandLevel: p.demandLevel, etaExtraMinutes: p.etaExtraMinutes, baseDeliveryFeePaise: p.baseDeliveryFeePaise };
     });
   }
 
@@ -86,6 +87,9 @@ export class OrdersService {
     const online = d.paymentMethod === 'online';
     const res = await this.db.tx(async (c) => {
       const p = await this.prepare(c, userId, d);
+      // The customer confirmed a specific delivery fee. If busy-time changed it meanwhile, ask them to review instead of charging a different amount.
+      if (d.expectedDeliveryFeePaise !== undefined && d.expectedDeliveryFeePaise !== p.deliveryFeePaise)
+        throw new ConflictException(`The delivery fee is now \u20b9${(p.deliveryFeePaise / 100).toFixed(p.deliveryFeePaise % 100 ? 2 : 0)} because demand changed. Please review the new total and place the order again.`);
       const addrText = [p.addr.line1, p.addr.line2, p.addr.locality, p.addr.city].filter(Boolean).join(', ');
       const number = newNumber();
       const o = (await c.query(
