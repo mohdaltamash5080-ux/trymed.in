@@ -79,3 +79,12 @@ Nothing in this section has been run against real Vercel or Render accounts (thi
 - **Cold starts.** Paid Render services stay on. Free ones sleep, which is not acceptable for orders.
 - **Region.** Render's nearest region to India (Singapore at the time of writing) adds latency. For real customer data in India, check your own legal advice on where it may be stored.
 - **Backups.** Turn on Render's database backups and snapshot the disk. The disk is the only copy of uploaded prescriptions.
+
+## Google Maps (map pin picker)
+
+The pin-on-map location picker (header location, checkout address, pharmacy registration) switches on when the website has `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. Without it the app falls back to GPS and PIN code.
+
+1. In Google Cloud, create a project and turn on billing (Maps has a free monthly allowance).
+2. Enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API**.
+3. Create an API key and restrict it: **HTTP referrers** = `https://trymed.in/*`, `https://www.trymed.in/*`, `https://trymed.vercel.app/*`; **API restrictions** = the three APIs above. Set a daily quota/budget alert.
+4. Add the key to Vercel as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (production and preview) and redeploy. The key is public in the browser by design, so the referrer restriction is what protects it.

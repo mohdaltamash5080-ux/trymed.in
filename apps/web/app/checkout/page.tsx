@@ -6,6 +6,9 @@ import { useCart } from '@/lib/cart';
 import { useLocation } from '@/lib/location';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
+import { MapPin } from 'lucide-react';
+import { MAPS_KEY } from '@/lib/maps';
+import { MapPicker } from '@/components/MapPicker';
 
 interface Addr { id: string; label: string; line1: string; pincode: string; isDefault: boolean; lat: number | null }
 
@@ -41,10 +44,11 @@ function Checkout() {
       else router.push(`/orders/${o.id}?placed=1`);
     } catch (e: any) { setError(e.message); setBusy(false); if (e.status === 409) setRefresh((n) => n + 1); /* show the new fee and total */ }
   };
+  const [mapOpen, setMapOpen] = useState(false); const [pin, setPin] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const addAddress = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
-    if (!loc) return setModalOpen(true);
-    try { const a = await api('/addresses', { method: 'POST', body: JSON.stringify({ ...form, lat: loc.lat, lng: loc.lng }) }); setAdding(false); setForm({ label: 'home', line1: '', pincode: '' }); await loadAddrs(); setAddressId(a.id); } catch (err: any) { setError(err.message); }
+    const pt = pin ?? loc; if (!pt) return setModalOpen(true);
+    try { const a = await api('/addresses', { method: 'POST', body: JSON.stringify({ ...form, lat: pt.lat, lng: pt.lng }) }); setAdding(false); setPin(null); setForm({ label: 'home', line1: '', pincode: '' }); await loadAddrs(); setAddressId(a.id); } catch (err: any) { setError(err.message); }
   };
 
   if (!user) return <div className="skeleton h-40" />;
@@ -66,9 +70,12 @@ function Checkout() {
               <label className="sr-only" htmlFor="c-a">Address</label><input id="c-a" className="input" placeholder="House, street, area" value={form.line1} onChange={(e) => setForm({ ...form, line1: e.target.value })} required />
               <label className="sr-only" htmlFor="c-p">PIN code</label><input id="c-p" className="input" placeholder="PIN" inputMode="numeric" maxLength={6} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} required />
               <button className="btn-primary">Save</button>
-              <p className="text-xs text-muted sm:col-span-4">{loc ? `Pinned to ${loc.label}.` : 'Select your delivery location first.'}</p>
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+                {MAPS_KEY && <button type="button" className="btn-outline" onClick={() => setMapOpen(true)}><MapPin size={16} /> {pin ? 'Change pin on map' : 'Pin exact location on map'}</button>}
+                <p className="text-xs text-muted">{pin ? `Pinned: ${pin.label}. The delivery partner navigates to this exact spot.` : loc ? `Pinned to ${loc.label}. ${MAPS_KEY ? 'Pin your exact doorstep for the best delivery.' : ''}` : 'Select your delivery location first.'}</p></div>
             </form>) : <button className="mt-3 text-sm font-semibold text-brand hover:underline" onClick={() => setAdding(true)}>+ Add a new address</button>}
         </section>
+        <MapPicker open={mapOpen} initial={pin ?? loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setPin({ lat: p.lat, lng: p.lng, label: p.locality || p.line.split(',')[0] || 'selected spot' }); setForm((f) => ({ ...f, line1: p.line || f.line1, pincode: p.pincode || f.pincode })); }} />
         <section className="card p-4">
           <h2 className="font-bold">Payment</h2>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${method === 'cod' ? 'border-brand' : 'border-line'}`}><input type="radio" name="pm" checked={method === 'cod'} onChange={() => setMethod('cod')} className="mt-1" /><span><b>Cash on delivery</b><br /><span className="text-muted">Pay the delivery partner when your medicines arrive.</span></span></label>

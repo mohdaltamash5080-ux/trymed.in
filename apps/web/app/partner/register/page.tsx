@@ -1,7 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Crosshair } from 'lucide-react';
+import { Crosshair, MapPin } from 'lucide-react';
+import { MAPS_KEY } from '@/lib/maps';
+import { MapPicker } from '@/components/MapPicker';
 import { api } from '@/lib/api';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
@@ -31,6 +33,7 @@ export default function Register() {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const set = (k: K) => (e: React.ChangeEvent<HTMLInputElement>) => { const v = e.target.value; setF((x) => ({ ...x, [k]: v })); setFieldErrors((x) => { if (!x[k]) return x; const n = { ...x }; delete n[k]; return n; }); };
+  const [mapOpen, setMapOpen] = useState(false);
   const gps = () => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })), () => setError('Could not read your location. Enter coordinates manually.'));
 
   const submit = async (e: React.FormEvent) => {
@@ -56,6 +59,8 @@ export default function Register() {
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-3xl space-y-5">
+      <MapPicker open={mapOpen} title="Select store location" hint="Move the map so the pin is on your store's entrance." initial={f.lat && f.lng ? { lat: Number(f.lat), lng: Number(f.lng) } : null} onClose={() => setMapOpen(false)}
+        onConfirm={(p) => { setMapOpen(false); setF((x) => ({ ...x, lat: p.lat.toFixed(6), lng: p.lng.toFixed(6), addressLine: x.addressLine || p.line, locality: x.locality || p.locality, pincode: p.pincode || x.pincode })); setFieldErrors((x) => { const n = { ...x }; for (const k of ['lat', 'lng', 'addressLine', 'pincode']) delete n[k]; return n; }); }} />
       <h1 className="text-xl font-bold">Pharmacy partner application</h1>
       <section className="card grid gap-3 p-4 sm:grid-cols-2"><h2 className="font-bold sm:col-span-2">Store details</h2>
         <FieldInput f={f} set={set} errors={fieldErrors} k="pharmacyName" label="Pharmacy name" required /><FieldInput f={f} set={set} errors={fieldErrors} k="ownerName" label="Owner's name" required />
@@ -63,6 +68,7 @@ export default function Register() {
         <div className="sm:col-span-2"><FieldInput f={f} set={set} errors={fieldErrors} k="addressLine" label="Complete address" required /></div>
         <FieldInput f={f} set={set} errors={fieldErrors} k="locality" label="Locality" /><FieldInput f={f} set={set} errors={fieldErrors} k="pincode" label="PIN code" inputMode="numeric" maxLength={6} required />
         <FieldInput f={f} set={set} errors={fieldErrors} k="lat" label="Latitude" inputMode="decimal" required /><FieldInput f={f} set={set} errors={fieldErrors} k="lng" label="Longitude" inputMode="decimal" required />
+        {MAPS_KEY && <button type="button" className="btn-primary sm:col-span-2" onClick={() => setMapOpen(true)}><MapPin size={16} /> Pin the store on the map (fills address, PIN and location)</button>}
         <button type="button" className="btn-outline sm:col-span-2" onClick={gps}><Crosshair size={16} /> Use my current location (stand inside the store)</button>
         <FieldInput f={f} set={set} errors={fieldErrors} k="opensAt" label="Opens at" type="time" required /><FieldInput f={f} set={set} errors={fieldErrors} k="closesAt" label="Closes at" type="time" required />
         <FieldInput f={f} set={set} errors={fieldErrors} k="deliveryRadiusM" label="Delivery radius (metres, 500–10000)" inputMode="numeric" required />

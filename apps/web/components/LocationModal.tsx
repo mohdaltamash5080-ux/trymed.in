@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Crosshair, MapPin, X } from 'lucide-react';
 import { useLocation } from '@/lib/location';
 import { api } from '@/lib/api';
+import { MAPS_KEY } from '@/lib/maps';
+import { MapPicker } from './MapPicker';
 
 export function LocationModal() {
   const { modalOpen, setModalOpen, setLoc, loc } = useLocation();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); const [mapOpen, setMapOpen] = useState(false);
   if (!modalOpen) return null;
 
   const gps = () => {
@@ -43,7 +45,8 @@ export function LocationModal() {
           </div>
           {loc && <button className="btn-ghost h-8 w-8 !px-0" onClick={() => setModalOpen(false)} aria-label="Close"><X size={18} /></button>}
         </div>
-        <button className="btn-primary mt-4 w-full" onClick={gps} disabled={busy}><Crosshair size={16} /> Use my current location</button>
+        {MAPS_KEY && <button className="btn-primary mt-4 w-full" onClick={() => setMapOpen(true)}><MapPin size={16} /> Choose on map</button>}
+        <button className={`${MAPS_KEY ? 'btn-outline mt-2' : 'btn-primary mt-4'} w-full`} onClick={gps} disabled={busy}><Crosshair size={16} /> Use my current location</button>
         <div className="my-4 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />OR<span className="h-px flex-1 bg-line" /></div>
         <form onSubmit={byPin} className="flex gap-2">
           <label className="sr-only" htmlFor="pin">PIN code</label>
@@ -51,8 +54,9 @@ export function LocationModal() {
           <button className="btn-outline" disabled={busy}>Check</button>
         </form>
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
-        <p className="mt-4 flex items-center gap-1.5 text-xs text-muted"><MapPin size={12} /> Map selection arrives with the Maps integration (needs a Maps API key).</p>
+        {!MAPS_KEY && <p className="mt-4 flex items-center gap-1.5 text-xs text-muted"><MapPin size={12} /> Map selection is not switched on yet.</p>}
       </div>
+      <MapPicker open={mapOpen} initial={loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setLoc({ label: p.locality || p.line.split(',')[0] || 'Pinned location', lat: p.lat, lng: p.lng }); }} />
     </div>
   );
 }
