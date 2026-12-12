@@ -60,7 +60,7 @@ function Detail() {
           <div className="flex justify-between text-base font-extrabold"><dt>Total ({o.paymentMethod === 'cod' ? 'cash on delivery' : 'paid online'})</dt><dd>{rupees(o.totalPaise)}</dd></div>
         </dl></section>
       <section className="card p-4 text-sm"><h2 className="font-bold">Delivering to</h2><p className="mt-1">{o.deliveryAddress}</p></section>
-      {invoiceReady && <a className="btn-outline" href={`/api/orders/${id}/invoice`} target="_blank" rel="noopener noreferrer"><FileText size={16} /> View invoice</a>}
+      {invoiceReady && <div className="flex flex-wrap gap-2"><a className="btn-primary" href={`/api/orders/${id}/invoice.pdf`} download><FileText size={16} /> Download invoice (PDF)</a><a className="btn-outline" href={`/api/orders/${id}/invoice`} target="_blank" rel="noopener noreferrer">View online</a></div>}
       {['awaiting_payment', 'placed', 'pharmacy_confirmed'].includes(o.status) && <button className="btn-outline !border-danger !text-danger" onClick={cancel}>Cancel order</button>}
       {!['awaiting_payment', 'cancelled', 'refund_initiated', 'refunded'].includes(o.status) && <div className="space-y-2"><button className="btn-outline" onClick={again}>Order again</button>{note && <p role="status" className="text-sm">{note} <Link className="font-semibold text-brand underline" href="/cart">Go to cart</Link></p>}</div>}
       <p className="text-sm"><Link className="font-semibold text-brand hover:underline" href={`/support?order=${id}`}>Need help with this order?</Link></p>

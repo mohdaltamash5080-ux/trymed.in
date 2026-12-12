@@ -85,6 +85,10 @@ describe('Online payments, refunds, invoices (demo gateway + signature checks)',
     const id = (await order().expect(201)).body.id;
     await cust.post('/payments/demo/complete').send({ orderId: id, outcome: 'success' }).expect(200);
     await pharm.post(`/partner/orders/${id}/action`).send({ action: 'accept' }).expect(201);
+    const pdf = await cust.get(`/orders/${id}/invoice.pdf`).buffer(true).parse((r: any, cb: any) => { const c: Buffer[] = []; r.on("data", (x: Buffer) => c.push(x)); r.on("end", () => cb(null, Buffer.concat(c))); }).expect(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf'); expect(pdf.headers['content-disposition']).toContain('.pdf');
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    await request(app.getHttpServer()).get(`/orders/${id}/invoice.pdf`).expect(401);
     const inv1 = await cust.get(`/orders/${id}/invoice`).expect(200);
     expect(inv1.text).toContain('INV-'); expect(inv1.text).toContain('legal tax document');
     await request(app.getHttpServer()).get(`/orders/${id}/invoice`).expect(401);

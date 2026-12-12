@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CancelDto, CheckoutDto, OrderActionDto } from './dto';
@@ -17,6 +18,12 @@ export class OrdersController {
   @Get('orders/:id') detail(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.detail(u.id, id); }
   @Get('orders/:id/reorder') reorder(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.reorder(u.id, id); }
   @Get('orders/:id/invoice') @Header('Content-Type', 'text/html; charset=utf-8') @Header('Cache-Control', 'private, no-store') invoice(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.invoice(u.id, id); }
+  @Get('orders/:id/invoice.pdf') @Header('Content-Type', 'application/pdf') @Header('Cache-Control', 'private, no-store')
+  async invoicePdf(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Res({ passthrough: true }) res: Response) {
+    const { buffer, filename } = await this.svc.invoicePdf(u.id, id);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return new StreamableFile(buffer);
+  }
   @Post('orders/:id/cancel') cancel(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: CancelDto) { return this.svc.cancel(u.id, id, d.reason); }
 
   @Get('partner/orders') pOrders(@CurrentUser() u: U, @Query('status') status?: string) { return this.svc.pharmacyOrders(u.id, status); }

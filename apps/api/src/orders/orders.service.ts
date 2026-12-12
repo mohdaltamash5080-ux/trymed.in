@@ -6,6 +6,7 @@ import { CheckoutDto } from './dto';
 import { computeFees } from './fees';
 import { DemandService, SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
+import { buildInvoicePdf } from './invoice-pdf';
 import { releaseStock } from './stock';
 
 interface Line { inventoryId: string; medicineId: string; name: string; qty: number; price: number; mrp: number; rx: boolean }
@@ -144,10 +145,25 @@ export class OrdersService {
     return { pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, items };
   }
 
-  async invoice(userId: string, id: string): Promise<string> {
+  async invoicePdf(userId: string, id: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { o, inv } = await this.invoiceBase(userId, id);
+    const buffer = await buildInvoicePdf({
+      invoiceNumber: inv.invoice_number, orderNumber: o.orderNumber, issuedAt: new Date(inv.issued_at), pharmacyName: o.pharmacyName, pharmacyLocality: o.pharmacyLocality,
+      deliveryAddress: o.deliveryAddress, paymentLabel: o.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online (' + String(o.paymentStatus).replace(/_/g, ' ') + ')', items: o.items,
+      itemsTotalPaise: o.itemsTotalPaise, deliveryFeePaise: o.deliveryFeePaise, platformFeePaise: o.platformFeePaise, totalPaise: o.totalPaise,
+    });
+    return { buffer, filename: `${inv.invoice_number}.pdf` };
+  }
+
+  private async invoiceBase(userId: string, id: string) {
     const o = await this.detail(userId, id);
     if (!['pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status)) throw new BadRequestException('An invoice is available once the pharmacy confirms the order');
     const inv = (await this.db.query(`INSERT INTO invoices (order_id, invoice_number) VALUES ($1,$2) ON CONFLICT (order_id) DO UPDATE SET order_id=EXCLUDED.order_id RETURNING invoice_number, issued_at`, [id, 'INV-' + o.orderNumber]))[0];
+    return { o, inv };
+  }
+
+  async invoice(userId: string, id: string): Promise<string> {
+    const { o, inv } = await this.invoiceBase(userId, id);
     const esc = (t: any) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[ch]);
     const rs = (n: number) => '₹' + (n / 100).toFixed(2);
     const rows = o.items.map((i: any) => `<tr><td>${esc(i.name)}</td><td>${i.quantity}</td><td>${rs(i.unitPricePaise)}</td><td>${rs(i.unitPricePaise * i.quantity)}</td></tr>`).join('');
