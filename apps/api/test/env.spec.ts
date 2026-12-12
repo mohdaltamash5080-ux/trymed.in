@@ -21,6 +21,7 @@ describe('startup configuration checks', () => {
   it('treats a missing SMS key as a warning too (email sign-in still works)', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_USER: '', SMS_GATEWAY_PASSWORD: '' } as NodeJS.ProcessEnv)).not.toThrow(); });
   it('a half-set Fast2SMS setup is a fatal misconfiguration', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_USER: '', SMS_GATEWAY_PASSWORD: '', FAST2SMS_API_KEY: 'k' } as NodeJS.ProcessEnv)).toThrow(/Fast2SMS is partly configured/); });
   it('Fast2SMS alone is enough', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_USER: '', SMS_GATEWAY_PASSWORD: '', FAST2SMS_API_KEY: 'k', FAST2SMS_SENDER_ID: 'TRYMED', FAST2SMS_TEMPLATE_ID: '1107' } as NodeJS.ProcessEnv)).not.toThrow(); });
+  it('Fast2SMS Quick SMS test mode needs only the key and is a warning, not a failure', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_USER: '', SMS_GATEWAY_PASSWORD: '', FAST2SMS_API_KEY: 'k', FAST2SMS_ROUTE: 'q' } as NodeJS.ProcessEnv)).not.toThrow(); });
   it('a half-set SMS gateway is a fatal misconfiguration', () => { expect(() => assertEnv({ ...good, SMS_GATEWAY_PASSWORD: '' } as NodeJS.ProcessEnv)).toThrow(/partly configured/); });
   it('only warns in development', () => { expect(() => assertEnv({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).not.toThrow(); });
 });

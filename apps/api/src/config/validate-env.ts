@@ -22,9 +22,11 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
     if (!env.WEB_ORIGIN || !/^https:\/\//.test(env.WEB_ORIGIN) || /localhost|127\.0\.0\.1/.test(env.WEB_ORIGIN)) p.push('WEB_ORIGIN must be the public https origin of the website in production.');
     const fast = [env.FAST2SMS_API_KEY, env.FAST2SMS_SENDER_ID, env.FAST2SMS_TEMPLATE_ID].filter(Boolean).length;
     const gate = [env.SMS_GATEWAY_USER, env.SMS_GATEWAY_PASSWORD].filter(Boolean).length;
-    if (fast > 0 && fast < 3) p.push('Fast2SMS is partly configured: set FAST2SMS_API_KEY, FAST2SMS_SENDER_ID and FAST2SMS_TEMPLATE_ID together.');
+    const quick = env.FAST2SMS_ROUTE === 'q';
+    if (quick) p.push('FAST2SMS_ROUTE=q is the Quick SMS test route (sender shows as RANDOM, messages may be reviewed before delivery). Use the DLT route for real customers.');
+    if (!quick && fast > 0 && fast < 3) p.push('Fast2SMS is partly configured: set FAST2SMS_API_KEY, FAST2SMS_SENDER_ID and FAST2SMS_TEMPLATE_ID together.');
     if (gate === 1) p.push('SMS gateway is partly configured: set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD together.');
-    if (fast === 0 && gate === 0) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set the Fast2SMS values (or the android-sms-gateway ones).');
+    if (fast === 0 && gate === 0 && !(quick && env.FAST2SMS_API_KEY)) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set the Fast2SMS values (or the android-sms-gateway ones).');
     if (rz === 0) p.push('Razorpay is not configured: online payments will be unavailable (cash on delivery only). Set the three RAZORPAY_* values to enable them.');
     if (!env.STORAGE_DIR) p.push('STORAGE_DIR is not set: uploaded documents need a private, persistent directory.');
   }
@@ -32,7 +34,7 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
 }
 
 // In production every problem is fatal except the ones that only disable an optional feature.
-const OPTIONAL = [/^Razorpay is not configured/, /^SMS gateway is not configured/];
+const OPTIONAL = [/^FAST2SMS_ROUTE=q is the Quick SMS/, /^Razorpay is not configured/, /^SMS gateway is not configured/];
 export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
   const all = envProblems(env);
   const fatal = all.filter((m) => !OPTIONAL.some((r) => r.test(m)));

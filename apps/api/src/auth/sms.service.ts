@@ -15,9 +15,12 @@ type Provider = 'fast2sms' | 'sms-gate' | null;
 export class SmsService {
   private readonly log = new Logger('Sms');
 
+  /** Test mode: Fast2SMS "Quick SMS" (route q). Free text, no DLT template, sender shows as RANDOM, messages may be reviewed before delivery. Only when FAST2SMS_ROUTE=q is set on purpose. */
+  quick(): boolean { return process.env.FAST2SMS_ROUTE === 'q'; }
+
   provider(): Provider {
     const e = process.env;
-    const fast = !!(e.FAST2SMS_API_KEY && e.FAST2SMS_SENDER_ID && e.FAST2SMS_TEMPLATE_ID);
+    const fast = !!(e.FAST2SMS_API_KEY && (this.quick() || (e.FAST2SMS_SENDER_ID && e.FAST2SMS_TEMPLATE_ID)));
     const gate = !!(e.SMS_GATEWAY_USER && e.SMS_GATEWAY_PASSWORD);
     if (e.SMS_PROVIDER === 'sms-gate') return gate ? 'sms-gate' : null;
     if (e.SMS_PROVIDER === 'fast2sms') return fast ? 'fast2sms' : null;
@@ -36,7 +39,9 @@ export class SmsService {
         const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
           method: 'POST',
           headers: { Authorization: process.env.FAST2SMS_API_KEY!, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ route: 'dlt', sender_id: process.env.FAST2SMS_SENDER_ID, message: process.env.FAST2SMS_TEMPLATE_ID, variables_values: code, numbers: mobile.replace(/^\+91/, '') }),
+          body: JSON.stringify(this.quick()
+            ? { route: 'q', message: `TRYMED: ${code} is your login code. It is valid for 5 minutes. Do not share it with anyone.`, language: 'english', flash: 0, numbers: mobile.replace(/^\+91/, '') }
+            : { route: 'dlt', sender_id: process.env.FAST2SMS_SENDER_ID, message: process.env.FAST2SMS_TEMPLATE_ID, variables_values: code, numbers: mobile.replace(/^\+91/, '') }),
           signal: AbortSignal.timeout(10_000),
         });
         const j: any = await res.json().catch(() => ({}));

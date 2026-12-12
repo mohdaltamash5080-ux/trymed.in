@@ -106,6 +106,15 @@ India requires app-sent SMS to go through a registered sender and approved messa
 
 Fast2SMS also offers a "Quick SMS" route without DLT, but its messages can be held for review before delivery and it is meant for testing and internal alerts, so it is not used for login codes.
 
+### Testing with Fast2SMS's free credit (no DLT yet)
+
+Fast2SMS says new accounts get a free ₹50 credit for **Quick SMS**. To try mobile login with that:
+
+1. In Fast2SMS, open Settings > API Key, copy the key and turn on **Quick API Access**. Their page also says a first recharge of ₹100 or more may be needed before the first Quick SMS; try the free credit first.
+2. On Render, set `FAST2SMS_API_KEY` and `FAST2SMS_ROUTE=q` (nothing else), then redeploy. The API logs a warning that this is the test route.
+3. Test with your own number. The text shows the sender as "RANDOM", may be held for review before it arrives, and Fast2SMS does not say whether login codes are allowed on this route, so it may be rejected. Pending or rejected messages appear in the Fast2SMS panel under Delivery Report > Pending SMS.
+4. Before real customers, remove `FAST2SMS_ROUTE` and finish the DLT setup in Option A.
+
 ### Option B: your own Android phone (pilot only)
 
 [android-sms-gateway](https://github.com/capcom6/android-sms-gateway) in Cloud Server mode: install the APK from its Releases page, switch on Cloud Server, start the service, and set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` (optional `SMS_GATEWAY_URL` for a private server). The phone must stay on, charged and online, carriers may throttle or block app-sent texts from a normal SIM, so use it only for a pilot.

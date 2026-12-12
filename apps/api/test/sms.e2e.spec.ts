@@ -46,6 +46,17 @@ describe('Mobile OTP by SMS gateway', () => {
     } finally { delete process.env.FAST2SMS_API_KEY; delete process.env.FAST2SMS_SENDER_ID; delete process.env.FAST2SMS_TEMPLATE_ID; }
   });
 
+  it('Fast2SMS test mode (Quick SMS route): needs only the key and sends free text', async () => {
+    process.env.FAST2SMS_API_KEY = 'f2skey'; process.env.FAST2SMS_ROUTE = 'q';
+    try {
+      expect((await request(app.getHttpServer()).get('/auth/config').expect(200)).body.otpAvailable).toBe(true);
+      await request(app.getHttpServer()).post('/auth/otp/request').send({ mobile: M }).expect(200);
+      const b = JSON.parse(calls[0].init.body);
+      expect(b).toMatchObject({ route: 'q', numbers: M }); expect(b.message).toMatch(/TRYMED: \d{6} is your login code/);
+      expect(b.sender_id).toBeUndefined();
+    } finally { delete process.env.FAST2SMS_API_KEY; delete process.env.FAST2SMS_ROUTE; }
+  });
+
   it('reports mobile sign-in as available once the gateway is configured', async () => {
     expect((await request(app.getHttpServer()).get('/auth/config').expect(200)).body.otpAvailable).toBe(true);
   });
