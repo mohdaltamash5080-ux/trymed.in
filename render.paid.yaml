@@ -1,0 +1,37 @@
+# PAID setup: API + PostgreSQL on Render. Use this for a real launch (rename to render.yaml).
+# Plan names and prices change: confirm them on render.com/pricing before you apply this file.
+databases:
+  - name: trymed-db
+    databaseName: trymed
+    user: trymed
+    plan: basic-256mb          # a paid plan: the free database is deleted after 30 days
+    region: singapore          # nearest to India at the time of writing; check the current region list
+    postgresMajorVersion: "16"
+    ipAllowList: []            # only Render services in the same region can connect (internal URL)
+
+services:
+  - type: web
+    name: trymed-api
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.api
+    dockerContext: .
+    region: singapore
+    plan: starter              # persistent disks need a paid plan
+    healthCheckPath: /health
+    disk:
+      name: private-files      # prescriptions and invoices: must survive deploys
+      mountPath: /data/private
+      sizeGB: 5
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: RUN_MIGRATIONS, value: "1" }
+      - { key: STORAGE_DIR, value: /data/private }
+      - { key: TRUST_PROXY_HOPS, value: "2" }   # Vercel -> Render's own proxy. Do not raise it.
+      - { key: DATABASE_URL, fromDatabase: { name: trymed-db, property: connectionString } }
+      - { key: JWT_ACCESS_SECRET, generateValue: true }
+      - { key: WEB_ORIGIN, sync: false }          # https://your-domain
+      - { key: DATA_ENCRYPTION_KEY, sync: false } # openssl rand -hex 32. Keep a copy: losing it makes stored documents unreadable.
+      - { key: SMS_PROVIDER_KEY, sync: false }
+      - { key: RAZORPAY_KEY_ID, sync: false }
+      - { key: RAZORPAY_KEY_SECRET, sync: false }
+      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
