@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { DbService } from '../db/db.service';
-import { normaliseMobile } from './dto';
+import { normaliseMobile, Theme } from './dto';
 import { MfaService } from './mfa.service';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -11,7 +11,7 @@ const OTP_TTL_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
 const REFRESH_DAYS = 30;
 
-export interface SessionUser { id: string; role: string; fullName: string; mobile: string | null; email: string | null; mfa?: 'enroll' | 'verify' | 'ok' | 'off'; adminRole?: string }
+export interface SessionUser { id: string; role: string; fullName: string; mobile: string | null; email: string | null; mfa?: 'enroll' | 'verify' | 'ok' | 'off'; adminRole?: string; themePreference: 'system' | 'light' | 'dark' }
 
 @Injectable()
 export class AuthService {
@@ -48,7 +48,7 @@ export class AuthService {
   /** True only when a code can actually reach the user: demo mode, or a real sender (none is implemented yet). */
   otpAvailable(): boolean { return this.demoMode; }
 
-  async verifyOtp(rawMobile: string, code: string, fullName?: string) {
+  async verifyOtp(rawMobile: string, code: string, fullName?: string, theme: Theme = 'system') {
     const mobile = normaliseMobile(rawMobile);
     const ch = await this.db.one<any>(
       `SELECT * FROM otp_challenges WHERE mobile=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1`, [mobile]);
@@ -64,21 +64,26 @@ export class AuthService {
     let user = await this.db.one<any>(`SELECT * FROM users WHERE mobile=$1 AND deleted_at IS NULL`, [mobile]);
     if (!user) {
       user = await this.db.one<any>(
-        `INSERT INTO users (full_name, mobile, mobile_verified_at) VALUES ($1,$2,now()) RETURNING *`,
-        [(fullName ?? 'TRYMED customer').trim() || 'TRYMED customer', mobile]);
+        `INSERT INTO users (full_name, mobile, mobile_verified_at, theme_preference) VALUES ($1,$2,now(),$3) RETURNING *`,
+        [(fullName ?? 'TRYMED customer').trim() || 'TRYMED customer', mobile, theme]);
       await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
     }
     return this.issue(user);
   }
 
-  async register(fullName: string, email: string, password: string) {
+  async register(fullName: string, email: string, password: string, theme: Theme = 'system') {
     const exists = await this.db.one(`SELECT 1 FROM users WHERE email=$1`, [email]);
     if (exists) throw new ConflictException('An account with this email already exists');
     const hash = await argon2.hash(password, { type: argon2.argon2id });
     const user = await this.db.one<any>(
-      `INSERT INTO users (full_name, email, password_hash) VALUES ($1,$2,$3) RETURNING *`, [fullName.trim(), email, hash]);
+      `INSERT INTO users (full_name, email, password_hash, theme_preference) VALUES ($1,$2,$3,$4) RETURNING *`, [fullName.trim(), email, hash, theme]);
     await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
     return this.issue(user);
+  }
+
+  async setTheme(userId: string, theme: Theme) {
+    await this.db.query(`UPDATE users SET theme_preference=$2 WHERE id=$1 AND deleted_at IS NULL`, [userId, theme]);
+    return { themePreference: theme };
   }
 
   async login(email: string, password: string) {
@@ -151,7 +156,7 @@ export class AuthService {
   private async mfaStateFor(u: any, verified: boolean) { return u.role === 'customer' ? undefined : this.mfa.state(u.id, verified, u.role === 'admin'); }
 
   private toSession(u: any, mfa?: 'enroll' | 'verify' | 'ok' | 'off'): SessionUser {
-    return { id: u.id, role: u.role, fullName: u.full_name, mobile: u.mobile, email: u.email, ...(mfa ? { mfa } : {}), ...(u.admin_role ? { adminRole: u.admin_role } : {}) };
+    return { id: u.id, role: u.role, fullName: u.full_name, mobile: u.mobile, email: u.email, themePreference: u.theme_preference ?? 'system', ...(mfa ? { mfa } : {}), ...(u.admin_role ? { adminRole: u.admin_role } : {}) };
   }
 
   private async issue(user: any, mfaVerified = false) {

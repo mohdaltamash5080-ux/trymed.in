@@ -8,6 +8,7 @@ import { CartProvider } from '@/lib/cart';
 import { AuthProvider } from '@/lib/auth';
 import { PwaRegister } from '@/components/PwaRegister';
 import { BottomNav } from '@/components/BottomNav';
+import { ThemeProvider } from '@/lib/theme';
 import { RequiredMarks } from '@/components/RequiredMarks';
 
 export const metadata: Metadata = {
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('trymed-theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#0F1511');}}catch(e){}})();` }} />
       </head>
       <body className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
-        <AuthProvider><LocationProvider><CartProvider>
+        <AuthProvider><ThemeProvider><LocationProvider><CartProvider>
           <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">Skip to content</a>
           <Header />
           <LocationModal />
@@ -36,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BottomNav />
           <PwaRegister />
           <RequiredMarks />
-        </CartProvider></LocationProvider></AuthProvider>
+        </CartProvider></LocationProvider></ThemeProvider></AuthProvider>
       </body>
     </html>
   );

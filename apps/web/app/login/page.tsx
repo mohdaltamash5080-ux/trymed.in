@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useTheme } from '@/lib/theme';
+import { ThemeChoice } from '@/components/ThemeChoice';
 
 type Tab = 'otp' | 'email';
 type Mode = 'login' | 'register' | 'forgot';
 
 export default function Login() {
   const router = useRouter();
-  const { refresh } = useAuth();
+  const { refresh } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
   const [tab, setTab] = useState<Tab>('otp'); const [otpOk, setOtpOk] = useState(true);
   useEffect(() => { api<{ otpAvailable: boolean }>('/auth/config').then((c) => { if (!c.otpAvailable) { setOtpOk(false); setTab('email'); } }).catch(() => {}); }, []);
   const [mode, setMode] = useState<Mode>('login');
@@ -26,11 +28,11 @@ export default function Login() {
     setSent(true); if (r.demoMode) setDemoCode(r.demoCode);
   }); };
   const verifyOtp = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
-    await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ mobile, code, fullName: name || undefined }) }); await done();
+    await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ mobile, code, fullName: name || undefined, themePreference: theme }) }); await done();
   }); };
   const submitEmail = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
     if (mode === 'forgot') { const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) }); setInfo(r.message); return; }
-    if (mode === 'register') await api('/auth/register', { method: 'POST', body: JSON.stringify({ fullName: name, email, password }) });
+    if (mode === 'register') await api('/auth/register', { method: 'POST', body: JSON.stringify({ fullName: name, email, password, themePreference: theme }) });
     else await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
     await done();
   }); };
@@ -56,6 +58,7 @@ export default function Login() {
               {demoCode && <p className="rounded border border-accent/40 bg-accent/10 p-2 text-xs"><b>Demo mode:</b> no SMS provider is connected. Your OTP is <b className="tracking-widest">{demoCode}</b>.</p>}
               <div><label htmlFor="code" className="text-sm font-medium">Enter 6-digit OTP</label><input id="code" className="input mt-1 tracking-widest" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></div>
               <div><label htmlFor="n1" className="text-sm font-medium">Your name <span className="text-muted">(new accounts)</span></label><input id="n1" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} /></div>
+              <div><ThemeChoice value={theme} onChange={setTheme} name="theme-otp" /><p className="mt-1 text-xs text-muted">Used if this creates a new account. If you already have one, your saved choice is used.</p></div>
               <button className="btn-primary w-full" disabled={busy || code.length !== 6}>Verify and continue</button>
               <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setCode(''); setDemoCode(''); }}>Change number</button>
             </form>
@@ -65,6 +68,7 @@ export default function Login() {
             {mode === 'register' && <div><label htmlFor="n2" className="text-sm font-medium">Full name</label><input id="n2" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} required /></div>}
             <div><label htmlFor="em" className="text-sm font-medium">Email</label><input id="em" type="email" className="input mt-1" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
             {mode !== 'forgot' && <div><label htmlFor="pw" className="text-sm font-medium">Password</label><input id="pw" type="password" className="input mt-1" value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'register' ? 8 : undefined} required /></div>}
+            {mode === 'register' && <ThemeChoice value={theme} onChange={setTheme} name="theme-signup" />}
             <button className="btn-primary w-full" disabled={busy}>{mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Login'}</button>
             <div className="flex justify-between text-sm">
               {mode === 'login' ? <><button type="button" className="font-semibold text-brand hover:underline" onClick={() => setMode('register')}>Create account</button><button type="button" className="text-muted hover:underline" onClick={() => setMode('forgot')}>Forgot password?</button></> : <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setMode('login')}>Back to login</button>}

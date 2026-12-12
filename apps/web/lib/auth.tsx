@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import { api } from './api';
 
-export interface User { id: string; fullName: string; email: string | null; mobile: string | null; role: string; mfa?: 'enroll' | 'verify' | 'ok' | 'off'; adminRole?: 'super_admin' | 'verifier' | 'finance' | 'support' }
+export interface User { themePreference?: 'system' | 'light' | 'dark'; id: string; fullName: string; email: string | null; mobile: string | null; role: string; mfa?: 'enroll' | 'verify' | 'ok' | 'off'; adminRole?: 'super_admin' | 'verifier' | 'finance' | 'support' }
 interface Ctx { user: User | null; loading: boolean; refresh(): Promise<void>; logout(): Promise<void> }
 const AuthCtx = createContext<Ctx>(null as any);
 export const useAuth = () => useContext(AuthCtx);

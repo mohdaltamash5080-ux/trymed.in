@@ -1,5 +1,7 @@
-import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
 
+export const THEMES = ['system', 'light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
 const MOBILE = /^(\+91|91|0)?[6-9][0-9]{9}$/;
 
 export class OtpRequestDto {
@@ -13,12 +15,20 @@ export class OtpVerifyDto extends OtpRequestDto {
 
   @IsOptional() @IsString() @MaxLength(120)
   fullName?: string;
+
+  @IsOptional() @IsIn(THEMES as unknown as string[])
+  themePreference?: Theme;   // used only if this sign-in creates a new account
 }
 
 export class RegisterDto {
   @IsString() @MinLength(1) @MaxLength(120) fullName: string;
   @IsEmail() email: string;
   @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) password: string;
+  @IsOptional() @IsIn(THEMES as unknown as string[]) themePreference?: Theme;
+}
+
+export class PreferencesDto {
+  @IsIn(THEMES as unknown as string[], { message: 'Choose Default, Light or Dark' }) themePreference: Theme;
 }
 
 export class LoginDto {

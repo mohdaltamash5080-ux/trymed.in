@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { MfaService } from './mfa.service';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard, CurrentUser, MfaExempt, Roles } from './auth.guard';
-import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, RegisterDto, ResetDto } from './dto';
+import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, RegisterDto, ResetDto } from './dto';
 
 const prod = () => process.env.NODE_ENV === 'production';
 const MFA_ROLES = ['admin', 'pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner'] as const;
@@ -34,13 +34,13 @@ export class AuthController {
 
   @Post('otp/verify') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName);
+    const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference);
     return finish(req, res, s);
   }
 
   @Post('register') @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const s = await this.auth.register(dto.fullName, dto.email.toLowerCase(), dto.password);
+    const s = await this.auth.register(dto.fullName, dto.email.toLowerCase(), dto.password, dto.themePreference);
     return finish(req, res, s);
   }
 
@@ -71,6 +71,10 @@ export class AuthController {
   async reset(@Body() dto: ResetDto) { await this.auth.resetPassword(dto.token, dto.password); return { ok: true }; }
 
   /** Public: which sign-in methods work right now, so the apps do not offer one that cannot deliver codes. */
+  /** Saves the person's colour theme so it follows them to every device. Harmless, so it is allowed before MFA is completed. */
+  @Patch('preferences') @UseGuards(AuthGuard) @MfaExempt() @HttpCode(200)
+  preferences(@CurrentUser() u: { id: string }, @Body() dto: PreferencesDto) { return this.auth.setTheme(u.id, dto.themePreference); }
+
   @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable() }; }
 
   @Get('me') @UseGuards(AuthGuard) @MfaExempt()
