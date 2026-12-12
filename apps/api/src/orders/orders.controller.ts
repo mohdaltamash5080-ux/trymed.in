@@ -12,6 +12,7 @@ type U = { id: string };
 export class OrdersController {
   constructor(private readonly svc: OrdersService) {}
 
+  @Get('orders/slots') slots(@Query('pharmacyId', new ParseUUIDPipe()) pharmacyId: string) { return this.svc.slots(pharmacyId); }
   @Post('orders/preview') preview(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.preview(u.id, d); }
   @Post('orders') @Throttle({ default: { limit: 20, ttl: 3600_000 } }) checkout(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.checkout(u.id, d); }
   @Get('orders') list(@CurrentUser() u: U) { return this.svc.list(u.id); }

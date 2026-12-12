@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { useLocation } from '@/lib/location';
-import { rupees } from '@/lib/format';
+import { rupees, slotLabel, whenLabel } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 import { MapPin } from 'lucide-react';
 import { MAPS_KEY } from '@/lib/maps';
@@ -21,13 +21,20 @@ function Checkout() {
   const [refresh, setRefresh] = useState(0); const [preview, setPreview] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<'cod' | 'online'>('cod'); const [payCfg, setPayCfg] = useState<any>(null);
   const [form, setForm] = useState({ label: 'home', line1: '', pincode: '' }); const [adding, setAdding] = useState(false);
+  const [when, setWhen] = useState<'now' | 'later'>('now'); const [slotDays, setSlotDays] = useState<{ date: string; slots: { startsAt: string; endsAt: string }[] }[] | null>(null); const [dayIdx, setDayIdx] = useState(0); const [slot, setSlot] = useState('');
   const key = useMemo(() => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), []);
   const lines = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId).map((i) => ({ medicineId: i.medicineId, quantity: i.qty })), [items, pharmacyId]);
 
   const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
   useEffect(() => { if (user) { loadAddrs().catch(() => setAddrs([])); api('/payments/config').then(setPayCfg).catch(() => setPayCfg({ available: false })); } }, [user]);
 
-  const payload = useMemo(() => quotationId ? { addressId, quotationId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }, [addressId, quotationId, pharmacyId, lines, method]);
+  const schedPharmacy = pharmacyId ?? preview?.pharmacyId ?? null;
+  useEffect(() => {
+    if (when !== 'later' || !schedPharmacy) return;
+    api(`/orders/slots?pharmacyId=${schedPharmacy}`).then((r) => { setSlotDays(r.days); setDayIdx((i) => (r.days[i]?.slots.length ? i : Math.max(0, r.days.findIndex((d: any) => d.slots.length)))); }).catch((e) => setError(e.message));
+  }, [when, schedPharmacy]);
+  const scheduledFor = when === 'later' && slot ? slot : undefined;
+  const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor]);
   useEffect(() => {
     if (!addressId || (!quotationId && !lines.length)) { setPreview(null); return; }
     let off = false; setError('');
@@ -77,6 +84,20 @@ function Checkout() {
         </section>
         <MapPicker open={mapOpen} initial={pin ?? loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setPin({ lat: p.lat, lng: p.lng, label: p.locality || p.line.split(',')[0] || 'selected spot' }); setForm((f) => ({ ...f, line1: p.line || f.line1, pincode: p.pincode || f.pincode })); }} />
         <section className="card p-4">
+          <h2 className="font-bold">Delivery time</h2>
+          <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'now' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'now'} onChange={() => { setWhen('now'); setSlot(''); }} /><span><b>As soon as possible</b><br /><span className="text-xs text-muted">Delivered as soon as the pharmacy has packed it and a delivery partner is free. When many people are ordering it can take longer and the delivery fee may be higher.</span></span></label>
+          <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'later' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'later'} onChange={() => setWhen('later')} /><span><b>Schedule for later</b><br /><span className="text-xs text-muted">Pick a one-hour window up to 2 days ahead. Scheduled orders pay the normal delivery fee, even in busy times.</span></span></label>
+          {when === 'later' && (slotDays === null ? <div className="skeleton mt-3 h-16" /> : slotDays.every((d) => !d.slots.length) ? <p className="mt-3 text-sm text-muted">This pharmacy has no delivery windows open for booking right now. Choose “As soon as possible” instead.</p> : (
+            <div className="mt-3">
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Delivery day">{slotDays.map((d, i) => (
+                <button key={d.date} type="button" role="tab" aria-selected={dayIdx === i} disabled={!d.slots.length} onClick={() => { setDayIdx(i); setSlot(''); }} className={`rounded border px-3 py-1.5 text-sm ${dayIdx === i ? 'border-brand bg-mint font-semibold text-brand-dark' : 'border-line'} disabled:opacity-40`}>
+                  {i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(d.date + 'T12:00:00+05:30').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</button>))}</div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Delivery window">{(slotDays[dayIdx]?.slots ?? []).map((sl) => (
+                <button key={sl.startsAt} type="button" role="radio" aria-checked={slot === sl.startsAt} onClick={() => setSlot(sl.startsAt)} className={`rounded border px-2 py-2 text-sm ${slot === sl.startsAt ? 'border-brand bg-mint font-semibold text-brand-dark' : 'border-line'}`}>{slotLabel(sl.startsAt, sl.endsAt)}</button>))}</div>
+              <p className="mt-2 text-xs text-muted">{slot ? `Your order will be delivered ${whenLabel(slot)}. You can cancel any time before the delivery partner picks it up.` : 'Choose a window.'}</p>
+            </div>))}
+        </section>
+        <section className="card p-4">
           <h2 className="font-bold">Payment</h2>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${method === 'cod' ? 'border-brand' : 'border-line'}`}><input type="radio" name="pm" checked={method === 'cod'} onChange={() => setMethod('cod')} className="mt-1" /><span><b>Cash on delivery</b><br /><span className="text-muted">Pay the delivery partner when your medicines arrive.</span></span></label>
           {payCfg?.available && <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${method === 'online' ? 'border-brand' : 'border-line'}`}><input type="radio" name="pm" checked={method === 'online'} onChange={() => setMethod('online')} className="mt-1" /><span><b>Pay online</b> {payCfg.demo && <span className="ml-1 rounded bg-accent/15 px-1.5 text-[10px] font-bold text-accent-text">DEMO, no real money</span>}<br /><span className="text-muted">UPI, cards or net banking. {payCfg.demo ? 'This test environment uses a demonstration gateway.' : 'Secure payment by Cashfree.'} Stock is held for 15 minutes while you pay.</span></span></label>}
@@ -100,7 +121,7 @@ function Checkout() {
             <p className="mt-1 text-xs text-muted">Prices include applicable taxes. Free delivery above {rupees(preview.freeDeliveryAbovePaise)}.</p>
           </>)}
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
-        <button className="btn-primary mt-4 w-full" disabled={!preview || busy} onClick={place}>{busy ? 'Placing order…' : method === 'online' ? 'Continue to payment' : 'Place order'}</button>
+        <button className="btn-primary mt-4 w-full" disabled={!preview || busy || (when === 'later' && !slot)} onClick={place}>{busy ? 'Placing order…' : when === 'later' && !slot ? 'Choose a delivery window' : method === 'online' ? 'Continue to payment' : when === 'later' ? 'Schedule order' : 'Place order'}</button>
       </aside>
     </div>
   );

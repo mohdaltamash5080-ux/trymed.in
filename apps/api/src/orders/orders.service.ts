@@ -8,6 +8,7 @@ import { DemandService, SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { buildInvoicePdf } from './invoice-pdf';
 import { releaseStock } from './stock';
+import { isValidSlot, scheduleSlots, SCHEDULE_PREP_LEAD_MIN } from '../common/schedule';
 
 interface Line { inventoryId: string; medicineId: string; name: string; qty: number; price: number; mrp: number; rx: boolean }
 
@@ -56,9 +57,14 @@ export class OrdersService {
     }
 
     const ph = (await c.query(
-      `SELECT p.verification_status, p.accepting_orders, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
+      `SELECT p.verification_status, p.accepting_orders, p.opens_at, p.closes_at, p.weekly_hours, p.special_days, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
     if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders) throw new BadRequestException('This pharmacy is not accepting orders right now');
     if (!ph.in_range) throw new BadRequestException('This pharmacy does not deliver to your address');
+    let scheduledFor: string | null = null;
+    if (d.scheduledFor) {
+      if (!isValidSlot(scheduleSlots(ph), d.scheduledFor)) throw new BadRequestException('That delivery time is no longer available. Please choose another time.');
+      scheduledFor = new Date(d.scheduledFor).toISOString();
+    }
 
     // Lock inventory rows and check live stock / availability.
     for (const l of lines) {
@@ -69,7 +75,8 @@ export class OrdersService {
       if (r.quantity - r.reserved_quantity < l.qty) throw new BadRequestException(`Only ${Math.max(0, r.quantity - r.reserved_quantity)} unit(s) of ${l.name} are available`);
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
-    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, ...computeFees(itemsTotal, await this.settings.get(), await this.demand.current()) };
+    // Busy-time pricing applies to deliveries as soon as possible; a booked window always pays the normal fee.
+    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, scheduledFor, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor ? undefined : await this.demand.current()) };
   }
 
   async preview(userId: string, d: CheckoutDto) {
@@ -77,7 +84,7 @@ export class OrdersService {
       const p = await this.prepare(c, userId, d);
       return { pharmacyId: p.pharmacyId, items: p.lines.map((l) => ({ name: l.name, quantity: l.qty, unitPricePaise: l.price, mrpPaise: l.mrp, requiresPrescription: l.rx })),
         itemsTotalPaise: p.itemsTotal, deliveryFeePaise: p.deliveryFeePaise, platformFeePaise: p.platformFeePaise, totalPaise: p.totalPaise, freeDeliveryAbovePaise: p.freeDeliveryAbovePaise,
-        demandLevel: p.demandLevel, etaExtraMinutes: p.etaExtraMinutes, baseDeliveryFeePaise: p.baseDeliveryFeePaise };
+        demandLevel: p.demandLevel, etaExtraMinutes: p.etaExtraMinutes, baseDeliveryFeePaise: p.baseDeliveryFeePaise, scheduledFor: p.scheduledFor };
     });
   }
 
@@ -98,6 +105,7 @@ export class OrdersService {
         `INSERT INTO orders (order_number, user_id, pharmacy_id, address_id, delivery_address, delivery_pincode, delivery_location, payment_method, payment_status, status, payment_expires_at, items_total_paise, delivery_fee_paise, platform_fee_paise, total_paise, prescription_id, quotation_id, idempotency_key)
          VALUES ($1,$2,$3,$4,$5,$6,ST_SetSRID(ST_MakePoint($7,$8),4326)::geography,$16,$17,$18::text::order_status,$19,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null])).rows[0];
+      if (p.scheduledFor) await c.query(`UPDATE orders SET scheduled_for=$2 WHERE id=$1`, [o.id, p.scheduledFor]);
       for (const l of p.lines) {
         // Reservation: guarded so concurrent checkouts can never oversell.
         const r = await c.query(`UPDATE pharmacy_inventory SET reserved_quantity = reserved_quantity + $2 WHERE id=$1 AND quantity - reserved_quantity >= $2`, [l.inventoryId, l.qty]);
@@ -105,7 +113,7 @@ export class OrdersService {
         await c.query(`INSERT INTO order_items (order_id, inventory_id, medicine_id, name, quantity, unit_price_paise, mrp_paise, requires_prescription) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [o.id, l.inventoryId, l.medicineId, l.name, l.qty, l.price, l.mrp, l.rx]);
       }
       if (p.quotationId) await c.query(`UPDATE quotations SET status='ordered' WHERE id=$1`, [p.quotationId]);
-      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$3::text::order_status,$4,$2)`, [o.id, userId, online ? 'awaiting_payment' : 'placed', online ? 'Waiting for payment' : 'Order placed']);
+      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$3::text::order_status,$4,$2)`, [o.id, userId, online ? 'awaiting_payment' : 'placed', online ? 'Waiting for payment' : p.scheduledFor ? `Order placed for delivery at ${new Date(p.scheduledFor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Order placed']);
       return { id: o.id, orderNumber: number, totalPaise: p.totalPaise };
     });
     if (!online) return res;
@@ -117,8 +125,15 @@ export class OrdersService {
     }
   }
 
+  /** Delivery windows this pharmacy offers for scheduling (the customer's choice is re-checked at checkout). */
+  async slots(pharmacyId: string) {
+    const p = await this.db.one<any>(`SELECT opens_at, closes_at, weekly_hours, special_days FROM pharmacies WHERE id=$1 AND verification_status='approved'`, [pharmacyId]);
+    if (!p) throw new NotFoundException('Pharmacy not found');
+    return { days: scheduleSlots(p) };
+  }
+
   list(userId: string) {
-    return this.db.query(`SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", p.name AS "pharmacyName",
+    return this.db.query(`SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.scheduled_for AS "scheduledFor", p.name AS "pharmacyName",
         (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS "itemCount" FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 50`, [userId]);
   }
 
@@ -126,7 +141,7 @@ export class OrdersService {
     const o = await this.db.one<any>(
       `SELECT o.id, o.order_number AS "orderNumber", o.status, o.payment_method AS "paymentMethod", o.payment_status AS "paymentStatus", o.items_total_paise AS "itemsTotalPaise",
               o.delivery_fee_paise AS "deliveryFeePaise", o.platform_fee_paise AS "platformFeePaise", o.total_paise AS "totalPaise", o.delivery_address AS "deliveryAddress",
-              o.cancel_reason AS "cancelReason", o.payment_expires_at AS "paymentExpiresAt", o.created_at AS "createdAt", o.prescription_id AS "prescriptionId", p.name AS "pharmacyName", p.locality AS "pharmacyLocality"
+              o.cancel_reason AS "cancelReason", o.payment_expires_at AS "paymentExpiresAt", o.scheduled_for AS "scheduledFor", o.created_at AS "createdAt", o.prescription_id AS "prescriptionId", p.name AS "pharmacyName", p.locality AS "pharmacyLocality"
          FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [id, userId]);
     if (!o) throw new NotFoundException();
     const [items, history] = await Promise.all([
@@ -211,7 +226,7 @@ export class OrdersService {
   async pharmacyOrders(userId: string, status?: string) {
     const pharmacyId = await this.staff(userId);
     const rows = await this.db.query(
-      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.prescription_id IS NOT NULL AS "hasPrescription",
+      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.scheduled_for AS "scheduledFor", o.prescription_id IS NOT NULL AS "hasPrescription",
               split_part(u.full_name,' ',1) AS "customerFirstName", o.delivery_pincode AS "deliveryPincode", o.payment_method AS "paymentMethod"
          FROM orders o JOIN users u ON u.id=o.user_id WHERE o.pharmacy_id=$1 AND o.status <> 'awaiting_payment' AND ($2::text IS NULL OR o.status::text=$2) ORDER BY o.created_at DESC LIMIT 100`, [pharmacyId, status ?? null]);
     const ids = rows.map((r) => r.id);
@@ -244,6 +259,10 @@ export class OrdersService {
         if (o.payment_status === 'paid') refundId = await this.payments.refundOrder(c, id, `Rejected by pharmacy: ${note.trim()}`, userId);
       } else if (action === 'packing') {
         if (o.status !== 'pharmacy_confirmed') throw new BadRequestException('Accept the order first');
+        if (o.scheduled_for) { // a booked order is packed shortly before its window, so the delivery partner is not called early
+          const from = new Date(new Date(o.scheduled_for).getTime() - SCHEDULE_PREP_LEAD_MIN * 60000);
+          if (from > new Date()) throw new BadRequestException(`This order is booked for ${new Date(o.scheduled_for).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })}. You can start packing from ${from.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })}.`);
+        }
         await c.query(`UPDATE orders SET status='packing' WHERE id=$1`, [id]); await log('packing', 'Medicines are being packed');
       } else if (action === 'ready') {
         if (o.status !== 'packing') throw new BadRequestException('Start packing first');

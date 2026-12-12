@@ -66,7 +66,7 @@ export class DemandService {
   async current(): Promise<Demand> {
     if (this.cache && Date.now() - this.cache.at < 15_000) return this.cache.v;
     const s = await this.settings.get();
-    const r = await this.db.one<any>(`SELECT (SELECT count(*)::int FROM orders WHERE status IN ('placed','prescription_review','pharmacy_confirmed','packing','ready_for_pickup') AND created_at > now() - interval '3 hours') AS waiting,
+    const r = await this.db.one<any>(`SELECT (SELECT count(*)::int FROM orders WHERE status IN ('placed','prescription_review','pharmacy_confirmed','packing','ready_for_pickup') AND created_at > now() - interval '3 hours' AND (scheduled_for IS NULL OR scheduled_for <= now() + interval '45 minutes')) AS waiting,
                                              (SELECT count(*)::int FROM delivery_partners WHERE is_online AND status='approved') AS online`);
     const v = demandFor(s, r.waiting, r.online);
     this.cache = { at: Date.now(), v };

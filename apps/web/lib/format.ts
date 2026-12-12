@@ -13,3 +13,9 @@ export const RX_STATUS: Record<string, string> = {
 };
 export const dateTime = (v: string) => new Date(v).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 export const TICKET_STATUS: Record<string, string> = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved', closed: 'Closed' };
+const IST = { timeZone: 'Asia/Kolkata' } as const;
+const hourLabel = (v: string) => new Date(v).toLocaleTimeString('en-IN', { ...IST, hour: 'numeric', minute: '2-digit', hour12: true }).replace(':00', '').toUpperCase();
+/** "6 – 7 PM" for a one-hour delivery window. */
+export const slotLabel = (startsAt: string, endsAt: string) => { const a = hourLabel(startsAt), b = hourLabel(endsAt); const ap = (t: string) => t.slice(-2); return ap(a) === ap(b) ? `${a.slice(0, -3)} – ${b}` : `${a} – ${b}`; };
+/** "Mon 14 Dec, 6 – 7 PM" for a scheduled order. */
+export const whenLabel = (startsAt: string) => `${new Date(startsAt).toLocaleDateString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short' })}, ${slotLabel(startsAt, new Date(new Date(startsAt).getTime() + 3600000).toISOString())}`;
