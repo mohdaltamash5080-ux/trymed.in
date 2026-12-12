@@ -47,7 +47,7 @@ export class AuthService {
     }
     if (!this.sms.configured()) throw new HttpException('Mobile sign-in is not available. Please use email sign-in.', 503);
     try {
-      await this.sms.send(mobile, `TRYMED: ${code} is your login code. It is valid for 5 minutes. Do not share it with anyone.`);
+      await this.sms.sendOtp(mobile, code);
     } catch (e) {
       // A code that never reached the phone should not count against the person's limit.
       await this.db.query(`DELETE FROM otp_challenges WHERE id=$1`, [ins!.id]);

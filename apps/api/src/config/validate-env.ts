@@ -20,9 +20,11 @@ export function envProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   if (prod) {
     if (env.OTP_DEMO_MODE === 'true') p.push('OTP_DEMO_MODE must not be true in production (it returns login codes in the API response).');
     if (!env.WEB_ORIGIN || !/^https:\/\//.test(env.WEB_ORIGIN) || /localhost|127\.0\.0\.1/.test(env.WEB_ORIGIN)) p.push('WEB_ORIGIN must be the public https origin of the website in production.');
-    const smsUser = !!env.SMS_GATEWAY_USER, smsPass = !!env.SMS_GATEWAY_PASSWORD;
-    if (smsUser !== smsPass) p.push('SMS gateway is partly configured: set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD together.');
-    else if (!smsUser) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD.');
+    const fast = [env.FAST2SMS_API_KEY, env.FAST2SMS_SENDER_ID, env.FAST2SMS_TEMPLATE_ID].filter(Boolean).length;
+    const gate = [env.SMS_GATEWAY_USER, env.SMS_GATEWAY_PASSWORD].filter(Boolean).length;
+    if (fast > 0 && fast < 3) p.push('Fast2SMS is partly configured: set FAST2SMS_API_KEY, FAST2SMS_SENDER_ID and FAST2SMS_TEMPLATE_ID together.');
+    if (gate === 1) p.push('SMS gateway is partly configured: set SMS_GATEWAY_USER and SMS_GATEWAY_PASSWORD together.');
+    if (fast === 0 && gate === 0) p.push('SMS gateway is not configured: mobile OTP sign-in is unavailable (email sign-in still works). Set the Fast2SMS values (or the android-sms-gateway ones).');
     if (rz === 0) p.push('Razorpay is not configured: online payments will be unavailable (cash on delivery only). Set the three RAZORPAY_* values to enable them.');
     if (!env.STORAGE_DIR) p.push('STORAGE_DIR is not set: uploaded documents need a private, persistent directory.');
   }

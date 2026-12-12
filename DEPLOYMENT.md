@@ -12,8 +12,8 @@ This is a checklist for a first staging/production setup. Nothing here has been 
 ## Steps
 1. Create the database and apply migrations in order: `db/migrations/001` through `011` (`psql -f` each). Do **not** load `db/seeds` (fictional demo data) or run `seed-demo-accounts.js` (it refuses in production).
 2. Generate secrets: `openssl rand -hex 32` for `DATA_ENCRYPTION_KEY`; long random values for `JWT_ACCESS_SECRET`. Store them in a secrets manager, not in the repo. Back up the encryption key separately: losing it makes encrypted bank and MFA data unrecoverable.
-3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` (see "Mobile OTP by SMS" below), `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
-4. Mobile OTP is sent by `auth/sms.service.ts` through an Android phone (see below). Without the two SMS values, mobile OTP stays off and email sign-in still works.
+3. Set environment (see `.env.example`): `NODE_ENV=production`, `DATABASE_URL`, `WEB_ORIGIN=https://your-domain`, the SMS settings (see "Mobile OTP by SMS" below), `STORAGE_DIR`, and the three `RAZORPAY_*` values for online payments. `OTP_DEMO_MODE` must be unset or false. The API will refuse to start if these are wrong.
+4. Mobile OTP is sent by `auth/sms.service.ts` (Fast2SMS or an Android phone; see below). Without the two SMS values, mobile OTP stays off and email sign-in still works.
 5. Terminate TLS in front of both services and set HSTS. Restrict the database to the API's network.
 6. Create the first super-admin directly in the database, enrol MFA at first login, then create other staff from `/admin/staff`.
 7. Configure the Razorpay webhook to `POST /payments/webhook`.
@@ -42,7 +42,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -e ADMIN
 Then open `https://your-domain`, sign in as that admin, and set up your authenticator app (mandatory for admins).
 
 What this setup does and does not give you:
-- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` are set. Cash on delivery works; online payment needs the three Razorpay values.
+- **Email sign-in works; mobile OTP is switched off** (the login page hides it) until an SMS sender is configured. Cash on delivery works; online payment needs the three Razorpay values.
 - **No demo logins.** The shared demo password must never exist on a public site. To see the pharmacy side: register a pharmacy through the site, then approve it from the admin dashboard. The seeded demo pharmacies have no owner accounts.
 - If you load the demo catalogue on a public domain, anyone can browse it (it is labelled fictional). To keep a preview private, enable the `basic_auth` line in `deploy/Caddyfile` and set `PREVIEW_PASSWORD_HASH`.
 - `TRUST_PROXY_HOPS=1` (already in the compose file) makes the API use the real visitor IP, which Caddy sets. Without it every visitor shares one rate-limit bucket; with too high a value, visitors could spoof their IP. Keep it equal to the number of proxies in front of the API.
@@ -90,12 +90,24 @@ The pin-on-map location picker (header location, checkout address, pharmacy regi
 4. Add the key to Vercel as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (production and preview) and redeploy. The key is public in the browser by design, so the referrer restriction is what protects it.
 
 
-## Mobile OTP by SMS (android-sms-gateway)
+## Mobile OTP by SMS
 
-The API sends login codes through an Android phone with a SIM, using the open-source [android-sms-gateway](https://github.com/capcom6/android-sms-gateway) app in **Cloud Server** mode.
+`auth/sms.service.ts` sends the login code. Mobile login stays hidden on the website until a sender is configured. Email sign-in always works.
 
-1. Install the app on the phone (see the project page for the APK / store link) and switch on **Cloud Server** in the app. It shows a **username** and **password** for the cloud service.
-2. On Render, set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` to those two values (never paste them in chat or commit them). Redeploy the API. Optional: `SMS_GATEWAY_URL` for a self-hosted private server, `SMS_MAX_PER_HOUR` (default 60) as an overall cap.
-3. Check `GET /auth/config`: `otpAvailable` becomes `true` and the login page shows the mobile tab. Test with your own number before telling anyone.
+### Option A (recommended): Fast2SMS, a hosted API (no phone needed)
 
-Know the limits: the phone must stay on, charged, with the app running and internet access. Carriers limit how many texts a SIM can send, and in India texts sent by an application normally go through a registered sender and approved templates, so a plain SIM may be throttled or blocked. Treat this as a pilot setup and move to a registered SMS provider before real launch. The sender is isolated in `sms.service.ts`, so switching provider is a small change. A failed send returns a friendly 503 and mentions email sign-in; the code is never logged.
+India requires app-sent SMS to go through a registered sender and approved message template (DLT). One-time steps:
+
+1. Create a Fast2SMS account and recharge the wallet.
+2. Register on a DLT portal as a business (entity), register a 6-letter **sender ID / header** (for example `TRYMED`), and register an **OTP template** with exactly one variable, for example: `{#var#} is your TRYMED login code. It is valid for 5 minutes. Do not share it with anyone.` Fast2SMS says its DLT support helps with this. Registration costs money (about ₹5,900 a year with GST was quoted by one source) and approval can take days.
+3. In Fast2SMS, note the **API key** (Dev API) and the approved template's **message ID**.
+4. On Render, set `FAST2SMS_API_KEY`, `FAST2SMS_SENDER_ID` and `FAST2SMS_TEMPLATE_ID`, then redeploy. All three are needed together. Never paste the key in chat or commit it.
+5. Check `GET /auth/config`: `otpAvailable` becomes `true` and the login page shows the mobile tab. Test with your own number first.
+
+Fast2SMS also offers a "Quick SMS" route without DLT, but its messages can be held for review before delivery and it is meant for testing and internal alerts, so it is not used for login codes.
+
+### Option B: your own Android phone (pilot only)
+
+[android-sms-gateway](https://github.com/capcom6/android-sms-gateway) in Cloud Server mode: install the APK from its Releases page, switch on Cloud Server, start the service, and set `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASSWORD` (optional `SMS_GATEWAY_URL` for a private server). The phone must stay on, charged and online, carriers may throttle or block app-sent texts from a normal SIM, so use it only for a pilot.
+
+If both are configured, `SMS_PROVIDER` (`fast2sms` or `sms-gate`) picks one; the default is Fast2SMS. `SMS_MAX_PER_HOUR` (default 60) caps total codes per hour. A failed send returns a friendly 503 that mentions email sign-in, and the code is never logged.

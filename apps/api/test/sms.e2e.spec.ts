@@ -16,14 +16,35 @@ describe('Mobile OTP by SMS gateway', () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication(); configure(app); await app.init(); db = app.get(DbService);
     global.fetch = (async (url: any, init: any) => {
-      if (!String(url).includes('sms-gate')) return realFetch(url, init);
+      if (!/sms-gate|fast2sms/.test(String(url))) return realFetch(url, init);
       calls.push({ url: String(url), init });
       if (gateway === 'down') throw new Error('network');
-      return { ok: gateway === 'ok', status: gateway === 'ok' ? 202 : 401 } as any;
+      const ok = gateway === 'ok'; return { ok, status: ok ? 200 : 401, json: async () => (ok ? { return: true, request_id: 'r1', message: ['Message sent successfully'] } : { return: false, message: 'Invalid Authentication' }) } as any;
     }) as any;
   });
   afterAll(async () => { global.fetch = realFetch; process.env.OTP_DEMO_MODE = 'true'; delete process.env.SMS_GATEWAY_USER; delete process.env.SMS_GATEWAY_PASSWORD; delete process.env.SMS_MAX_PER_HOUR; await db.query(`DELETE FROM otp_challenges WHERE mobile=$1`, [E]); await app.close(); });
   beforeEach(async () => { calls = []; gateway = 'ok'; await db.query(`DELETE FROM otp_challenges WHERE mobile=$1`, [E]); });
+
+  it('Fast2SMS (hosted API): sends the code into the approved template, with the 10-digit number', async () => {
+    process.env.FAST2SMS_API_KEY = 'f2skey'; process.env.FAST2SMS_SENDER_ID = 'TRYMED'; process.env.FAST2SMS_TEMPLATE_ID = '1107000001';
+    try {
+      const r = await request(app.getHttpServer()).post('/auth/otp/request').send({ mobile: M }).expect(200);
+      expect(r.body).toEqual({ sent: true });
+      expect(calls[0].url).toBe('https://www.fast2sms.com/dev/bulkV2');
+      expect(calls[0].init.headers.Authorization).toBe('f2skey');
+      const b = JSON.parse(calls[0].init.body);
+      expect(b).toMatchObject({ route: 'dlt', sender_id: 'TRYMED', message: '1107000001', numbers: M });
+      expect(b.variables_values).toMatch(/^\d{6}$/);
+      const row = await db.one<any>(`SELECT code_hash FROM otp_challenges WHERE mobile=$1 ORDER BY created_at DESC LIMIT 1`, [E]);
+      await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code: b.variables_values, fullName: 'F2S Tester' }).expect(200);
+      expect(row.code_hash).toBeTruthy();
+      await db.query(`DELETE FROM users WHERE mobile=$1`, [E]);
+      gateway = 'error';
+      await db.query(`DELETE FROM otp_challenges WHERE mobile=$1`, [E]);
+      const bad = await request(app.getHttpServer()).post('/auth/otp/request').send({ mobile: M }).expect(503);   // provider says return:false
+      expect(bad.body.message).toMatch(/email sign-in/i);
+    } finally { delete process.env.FAST2SMS_API_KEY; delete process.env.FAST2SMS_SENDER_ID; delete process.env.FAST2SMS_TEMPLATE_ID; }
+  });
 
   it('reports mobile sign-in as available once the gateway is configured', async () => {
     expect((await request(app.getHttpServer()).get('/auth/config').expect(200)).body.otpAvailable).toBe(true);
@@ -45,10 +66,10 @@ describe('Mobile OTP by SMS gateway', () => {
   });
 
   it('a gateway that is down or refuses gives a friendly 503 and does not use up the number\'s limit', async () => {
+    const auth = app.get(require('../src/auth/auth.service').AuthService);   // called directly: the HTTP route allows only 5 requests a minute
     for (const g of ['down', 'error', 'down', 'error'] as const) {
       gateway = g;
-      const r = await request(app.getHttpServer()).post('/auth/otp/request').send({ mobile: M }).expect(503);
-      expect(r.body.message).toMatch(/email sign-in/i);
+      await expect(auth.requestOtp(M)).rejects.toMatchObject({ status: 503, response: expect.stringMatching(/email sign-in/i) });
     }
     expect((await db.one<any>(`SELECT count(*)::int n FROM otp_challenges WHERE mobile=$1`, [E])).n).toBe(0);
   });

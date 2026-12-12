@@ -31,6 +31,9 @@ services:
       - { key: JWT_ACCESS_SECRET, generateValue: true }
       - { key: WEB_ORIGIN, sync: false }          # https://your-domain
       - { key: DATA_ENCRYPTION_KEY, sync: false } # openssl rand -hex 32. Keep a copy: losing it makes stored documents unreadable.
+      - { key: FAST2SMS_API_KEY, sync: false }
+      - { key: FAST2SMS_SENDER_ID, sync: false }
+      - { key: FAST2SMS_TEMPLATE_ID, sync: false }
       - { key: SMS_GATEWAY_USER, sync: false }
       - { key: SMS_GATEWAY_PASSWORD, sync: false }
       - { key: RAZORPAY_KEY_ID, sync: false }
