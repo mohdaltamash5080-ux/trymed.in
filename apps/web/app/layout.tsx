@@ -8,6 +8,7 @@ import { CartProvider } from '@/lib/cart';
 import { AuthProvider } from '@/lib/auth';
 import { PwaRegister } from '@/components/PwaRegister';
 import { BottomNav } from '@/components/BottomNav';
+import { RequiredMarks } from '@/components/RequiredMarks';
 
 export const metadata: Metadata = {
   title: { default: 'trymed — Medicines. Minutes away.', template: '%s · trymed' },
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Footer />
           <BottomNav />
           <PwaRegister />
+          <RequiredMarks />
         </CartProvider></LocationProvider></AuthProvider>
       </body>
     </html>

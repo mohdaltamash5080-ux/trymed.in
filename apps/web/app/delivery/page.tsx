@@ -16,8 +16,8 @@ function Apply({ reload }: { reload: () => void }) {
       <h1 className="text-lg font-bold">Become a delivery partner</h1>
       <label className="block text-sm">Full name<input className="input mt-1" required value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></label>
       <label className="block text-sm">Vehicle<select className="input mt-1" value={f.vehicleType} onChange={(e) => setF({ ...f, vehicleType: e.target.value })}><option value="bike">Motorbike</option><option value="scooter">Scooter</option><option value="bicycle">Bicycle</option></select></label>
-      <label className="block text-sm">Vehicle number<input className="input mt-1" value={f.vehicleNumber} onChange={(e) => setF({ ...f, vehicleNumber: e.target.value })} /></label>
-      <label className="block text-sm">Driving licence number<input className="input mt-1" value={f.licenceNumber} onChange={(e) => setF({ ...f, licenceNumber: e.target.value })} /></label>
+      <label className="block text-sm">Vehicle number<input className="input mt-1" required={f.vehicleType !== 'bicycle'} value={f.vehicleNumber} onChange={(e) => setF({ ...f, vehicleNumber: e.target.value })} /></label>
+      <label className="block text-sm">Driving licence number<input className="input mt-1" required={f.vehicleType !== 'bicycle'} value={f.licenceNumber} onChange={(e) => setF({ ...f, licenceNumber: e.target.value })} /></label>
       <label className="block text-sm">Area PIN code<input className="input mt-1" required inputMode="numeric" maxLength={6} value={f.servicePincode} onChange={(e) => setF({ ...f, servicePincode: e.target.value.replace(/\D/g, '') })} /></label>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <button className="btn-primary w-full">Submit application</button>
