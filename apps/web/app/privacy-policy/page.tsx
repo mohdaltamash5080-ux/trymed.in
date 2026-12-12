@@ -140,7 +140,7 @@ export default function PrivacyPolicy() {
 
       <S id="contact" title="13. Contact and complaints">
         <p>The fastest way to reach us is a <L href="/support">support request</L>. You can link it to an order, and we reply in the same thread.</p>
-        <p>You can also read our <L href="/info/terms">Terms and Conditions</L>, <L href="/info/refunds">Refund and Cancellation Policy</L> and <L href="/info/prescription-policy">Prescription Policy</L>.</p>
+        <p>You can also read our <L href="/terms">Terms and Conditions</L>, <L href="/info/refunds">Refund and Cancellation Policy</L> and <L href="/info/prescription-policy">Prescription Policy</L>.</p>
         <p className="text-muted">Name and contact details of the Data Protection / Grievance Officer, a public email address and a postal address: to be confirmed and published here before launch. See also <L href="/info/grievance">Grievance Support</L>.</p>
       </S>
     </article>
