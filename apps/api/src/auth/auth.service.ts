@@ -70,13 +70,17 @@ export class AuthService {
       await this.db.query(`UPDATE otp_challenges SET attempts = attempts + 1 WHERE id=$1`, [ch.id]);
       throw new UnauthorizedException('Incorrect OTP');
     }
-    await this.db.query(`UPDATE otp_challenges SET consumed_at=now() WHERE id=$1`, [ch.id]);
-
     let user = await this.db.one<any>(`SELECT * FROM users WHERE mobile=$1 AND deleted_at IS NULL`, [mobile]);
+    const name = (fullName ?? '').trim();
+    if (!user && name.length < 2) {
+      // New number: the code is right, but we need a name before creating the account. The code stays valid for the next step.
+      return { newUser: true as const };
+    }
+    await this.db.query(`UPDATE otp_challenges SET consumed_at=now() WHERE id=$1`, [ch.id]);
     if (!user) {
       user = await this.db.one<any>(
         `INSERT INTO users (full_name, mobile, mobile_verified_at, theme_preference) VALUES ($1,$2,now(),$3) RETURNING *`,
-        [(fullName ?? 'TRYMED customer').trim() || 'TRYMED customer', mobile, theme]);
+        [name, mobile, theme]);
       await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
     }
     return this.issue(user);
@@ -90,6 +94,11 @@ export class AuthService {
       `INSERT INTO users (full_name, email, password_hash, theme_preference) VALUES ($1,$2,$3,$4) RETURNING *`, [fullName.trim(), email, hash, theme]);
     await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
     return this.issue(user);
+  }
+
+  async setName(userId: string, fullName: string) {
+    await this.db.query(`UPDATE users SET full_name=$2 WHERE id=$1 AND deleted_at IS NULL`, [userId, fullName.trim()]);
+    return { fullName: fullName.trim() };
   }
 
   async setTheme(userId: string, theme: Theme) {

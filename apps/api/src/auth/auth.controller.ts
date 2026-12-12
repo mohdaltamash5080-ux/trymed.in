@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 import { MfaService } from './mfa.service';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard, CurrentUser, MfaExempt, Roles } from './auth.guard';
-import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, RegisterDto, ResetDto } from './dto';
+import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, ProfileDto, RegisterDto, ResetDto } from './dto';
 
 const prod = () => process.env.NODE_ENV === 'production';
 const MFA_ROLES = ['admin', 'pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner'] as const;
@@ -35,6 +35,7 @@ export class AuthController {
   @Post('otp/verify') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference);
+    if ('newUser' in s) return { newUser: true };   // code is correct; the app now asks for a name and sends the same code again
     return finish(req, res, s);
   }
 
@@ -74,6 +75,10 @@ export class AuthController {
   /** Saves the person's colour theme so it follows them to every device. Harmless, so it is allowed before MFA is completed. */
   @Patch('preferences') @UseGuards(AuthGuard) @MfaExempt() @HttpCode(200)
   preferences(@CurrentUser() u: { id: string }, @Body() dto: PreferencesDto) { return this.auth.setTheme(u.id, dto.themePreference); }
+
+  /** Lets a person set their name (new accounts are asked for it at sign-up; older mobile accounts may still have a placeholder). */
+  @Patch('profile') @UseGuards(AuthGuard) @MfaExempt() @HttpCode(200)
+  profile(@CurrentUser() u: { id: string }, @Body() dto: ProfileDto) { return this.auth.setName(u.id, dto.fullName); }
 
   @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable() }; }
 

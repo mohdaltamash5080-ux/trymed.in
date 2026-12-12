@@ -31,6 +31,10 @@ export class PreferencesDto {
   @IsIn(THEMES as unknown as string[], { message: 'Choose Default, Light or Dark' }) themePreference: Theme;
 }
 
+export class ProfileDto {
+  @IsString() @MinLength(2, { message: 'Please enter your name' }) @MaxLength(120) fullName: string;
+}
+
 export class LoginDto {
   @IsEmail() email: string;
   @IsString() @MaxLength(128) password: string;

@@ -34,6 +34,7 @@ export default function Account() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <section className="card p-4"><h1 className="text-lg font-bold">{user.fullName}</h1><p className="text-sm text-muted">{user.email ?? user.mobile}</p>
+        {user.fullName === 'TRYMED customer' && <p className="mt-2 rounded border border-accent/40 bg-accent/10 p-2 text-sm">Add your name so we know who to deliver to. <Link href="/settings" className="font-semibold text-brand underline">Add your name</Link></p>}
         <div className="mt-3 flex flex-wrap gap-2">{user.role !== 'customer' && user.role !== 'admin' && <Link href="/mfa" className="btn-outline">Two-step sign-in{user.mfa === 'ok' ? ': on' : ''}</Link>}<Link href="/settings" className="btn-outline">Settings</Link><Link href="/orders" className="btn-outline">My orders</Link><Link href="/prescriptions" className="btn-outline">My prescriptions</Link><button className="btn-outline" onClick={async () => { await logout(); router.push('/'); }}>Logout</button><button className="btn-ghost text-danger" onClick={del}><Trash2 size={16} /> Delete account</button></div></section>
       <section className="card p-4">
         <h2 className="font-bold">Saved addresses</h2>

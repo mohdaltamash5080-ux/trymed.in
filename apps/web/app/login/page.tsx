@@ -16,7 +16,7 @@ export default function Login() {
   useEffect(() => { api<{ otpAvailable: boolean }>('/auth/config').then((c) => { if (!c.otpAvailable) { setOtpOk(false); setTab('email'); } }).catch(() => {}); }, []);
   const [mode, setMode] = useState<Mode>('login');
   const [mobile, setMobile] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('');
-  const [sent, setSent] = useState(false); const [demoCode, setDemoCode] = useState('');
+  const [sent, setSent] = useState(false); const [demoCode, setDemoCode] = useState(''); const [needName, setNeedName] = useState(false);
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [error, setError] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
 
@@ -28,7 +28,9 @@ export default function Login() {
     setSent(true); if (r.demoMode) setDemoCode(r.demoCode);
   }); };
   const verifyOtp = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
-    await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ mobile, code, fullName: name || undefined, themePreference: theme }) }); await done();
+    const r = await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ mobile, code, fullName: needName ? name.trim() : undefined, themePreference: theme }) });
+    if (r?.newUser) { setNeedName(true); return; }   // right code, new number: ask for a name, then send the same code again
+    await done();
   }); };
   const submitEmail = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
     if (mode === 'forgot') { const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) }); setInfo(r.message); return; }
@@ -56,11 +58,17 @@ export default function Login() {
           ) : (
             <form onSubmit={verifyOtp} className="mt-4 space-y-3">
               {demoCode && <p className="rounded border border-accent/40 bg-accent/10 p-2 text-xs"><b>Demo mode:</b> no SMS provider is connected. Your OTP is <b className="tracking-widest">{demoCode}</b>.</p>}
-              <div><label htmlFor="code" className="text-sm font-medium">Enter 6-digit OTP</label><input id="code" className="input mt-1 tracking-widest" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></div>
-              <div><label htmlFor="n1" className="text-sm font-medium">Your name <span className="text-muted">(new accounts)</span></label><input id="n1" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} /></div>
-              <div><ThemeChoice value={theme} onChange={setTheme} name="theme-otp" /><p className="mt-1 text-xs text-muted">Used if this creates a new account. If you already have one, your saved choice is used.</p></div>
-              <button className="btn-primary w-full" disabled={busy || code.length !== 6}>Verify and continue</button>
-              <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setCode(''); setDemoCode(''); }}>Change number</button>
+              {!needName ? (
+                <div><label htmlFor="code" className="text-sm font-medium">Enter 6-digit OTP</label><input id="code" className="input mt-1 tracking-widest" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></div>
+              ) : (
+                <>
+                  <p className="rounded border border-brand/30 bg-brand-mint p-2 text-sm">Welcome to TRYMED! This number is new here, so tell us who we are serving.</p>
+                  <div><label htmlFor="n1" className="text-sm font-medium">Your name <span className="text-danger">*</span></label><input id="n1" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus required minLength={2} maxLength={120} /></div>
+                  <ThemeChoice value={theme} onChange={setTheme} name="theme-otp" />
+                </>
+              )}
+              <button className="btn-primary w-full" disabled={busy || code.length !== 6 || (needName && name.trim().length < 2)}>{needName ? 'Create my account' : 'Verify and continue'}</button>
+              <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setCode(''); setDemoCode(''); setNeedName(false); }}>Change number</button>
             </form>
           )
         ) : (
