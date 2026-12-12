@@ -23,9 +23,15 @@ export function buildInvoicePdf(d: InvoiceData): Promise<Buffer> {
 
     // Brand band
     doc.rect(0, 0, doc.page.width, 84).fill(GREEN);
-    doc.roundedRect(L, 20, 44, 44, 8).fill('#fff'); doc.rect(L + 17, 28, 10, 28).fill(GREEN); doc.rect(L + 8, 37, 28, 10).fill(GREEN);
-    doc.fillColor('#fff').font('B').fontSize(22).text('TRYMED', L + 56, 24, { lineBreak: false });
-    doc.font('R').fontSize(10).fillColor('#D7EDE0').text('Medicines. Minutes away.', L + 56, 50, { lineBreak: false });
+    // The "t" mark (cross + stem + leaf), drawn from vector paths and scaled to 52pt tall.
+    doc.save().translate(L, 16).scale(52 / 645).translate(-60, -58);
+    doc.path('M213 63H353V215C353 300 300 345 225 362H65V228H213Z').fill('#fff');
+    doc.path('M353 292C330 335 275 364 213 376V600C213 660 250 697 310 697H490V583H415C375 583 353 555 353 510Z').fill('#fff');
+    doc.path('M360 295C362 262 395 235 440 232L525 228C528 262 515 300 490 330C462 358 420 368 362 368Z').fill('#9BE0CC');
+    doc.path('M388 340Q425 298 470 277').lineWidth(11).lineCap('round').strokeColor(GREEN).stroke();
+    doc.restore();
+    doc.fillColor('#fff').font('B').fontSize(22).text('trymed', L + 46, 24, { lineBreak: false });
+    doc.font('R').fontSize(10).fillColor('#D7EDE0').text('Medicines. Minutes away.', L + 46, 50, { lineBreak: false });
     doc.font('B').fontSize(11).fillColor('#fff').text('ORDER SUMMARY / INVOICE', L, 30, { width: W, align: 'right', lineBreak: false });
     doc.font('R').fontSize(10).fillColor('#D7EDE0').text(d.invoiceNumber, L, 48, { width: W, align: 'right', lineBreak: false });
 
