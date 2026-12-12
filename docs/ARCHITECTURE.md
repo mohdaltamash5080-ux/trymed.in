@@ -80,7 +80,7 @@ Inter font, 6px radius on cards/buttons, Lucide line icons, no gradients, minima
 | PostgreSQL + PostGIS | `DATABASE_URL` | 2 |
 | Redis | `REDIS_URL` | 2 |
 | JWT secrets | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | 2 |
-| SMS/OTP provider | `SMS_PROVIDER_KEY` | 2 (demo mode otherwise) |
+| SMS/OTP sender (android-sms-gateway) | `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` | 2 (demo mode otherwise) |
 | Google sign-in | `GOOGLE_CLIENT_ID` | 2 (optional) |
 | Maps (Mapbox/Google) | `NEXT_PUBLIC_MAPS_KEY` | 2 (map picker) |
 | Razorpay | `RAZORPAY_KEY_ID/SECRET` | 5 |
