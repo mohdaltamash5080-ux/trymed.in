@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 
-const EMPTY = { name: '', brand: '', genericName: '', manufacturer: '', composition: '', strength: '', packSize: '', storage: '', categorySlug: '', requiresPrescription: false, isRestricted: false, requiresColdChain: false };
+const EMPTY = { name: '', brand: '', genericName: '', manufacturer: '', composition: '', strength: '', packSize: '', storage: '', mrp: '', categorySlug: '', requiresPrescription: false, isRestricted: false, requiresColdChain: false };
 type Form = typeof EMPTY;
 
 export default function AdminCatalogue() {
@@ -14,11 +14,11 @@ export default function AdminCatalogue() {
   useEffect(() => { if (user) { api<any[]>('/admin/catalogue/categories').then((c) => { setCats(c); setF((x) => (x.categorySlug ? x : { ...x, categorySlug: c[0]?.slug ?? '' })); }).catch(() => {}); } }, [user]);
   useEffect(() => { if (user) { const t = setTimeout(load, 200); return () => clearTimeout(t); } }, [user, load]);
 
-  const edit = (r: any) => { setEditId(r.id); setMsg(''); setErr(''); setF({ name: r.name, brand: r.brand ?? '', genericName: r.genericName ?? '', manufacturer: r.manufacturer ?? '', composition: r.composition ?? '', strength: r.strength ?? '', packSize: r.packSize ?? '', storage: r.storage ?? '', categorySlug: r.categorySlug, requiresPrescription: r.requiresPrescription, isRestricted: r.isRestricted, requiresColdChain: r.requiresColdChain }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const edit = (r: any) => { setEditId(r.id); setMsg(''); setErr(''); setF({ name: r.name, brand: r.brand ?? '', genericName: r.genericName ?? '', manufacturer: r.manufacturer ?? '', composition: r.composition ?? '', strength: r.strength ?? '', packSize: r.packSize ?? '', storage: r.storage ?? '', mrp: r.mrpPaise ? String(r.mrpPaise / 100) : '', categorySlug: r.categorySlug, requiresPrescription: r.requiresPrescription, isRestricted: r.isRestricted, requiresColdChain: r.requiresColdChain }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const reset = () => { setEditId(null); setF({ ...EMPTY, categorySlug: cats[0]?.slug ?? '' }); };
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setMsg('');
-    try { await api(editId ? `/admin/catalogue/${editId}` : '/admin/catalogue', { method: editId ? 'PUT' : 'POST', body: JSON.stringify(f) }); setMsg(editId ? 'Medicine updated.' : 'Medicine added.'); reset(); load(); } catch (x: any) { setErr(x.message); }
+    try { await api(editId ? `/admin/catalogue/${editId}` : '/admin/catalogue', { method: editId ? 'PUT' : 'POST', body: JSON.stringify({ ...f, mrp: Number(f.mrp) }) }); setMsg(editId ? 'Medicine updated.' : 'Medicine added.'); reset(); load(); } catch (x: any) { setErr(x.message); }
   };
   const toggle = async (r: any) => { if (r.isActive && !confirm(`Withdraw ${r.name}? It disappears from search and cannot be ordered. Existing orders are unaffected.`)) return; try { await api(`/admin/catalogue/${r.id}/active`, { method: 'POST', body: JSON.stringify({ active: !r.isActive }) }); load(); } catch (x: any) { setErr(x.message); } };
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -29,7 +29,7 @@ export default function AdminCatalogue() {
     <div className="space-y-5"><h1 className="text-lg font-bold">Medicine catalogue</h1>
       <form onSubmit={save} className="card grid gap-3 p-4 md:grid-cols-3" aria-label={editId ? 'Edit medicine' : 'Add medicine'}>
         <h2 className="font-bold md:col-span-3">{editId ? 'Edit medicine' : 'Add a medicine'}</h2>
-        {T('name', 'Name', true)}{T('brand', 'Brand')}{T('genericName', 'Generic name')}{T('manufacturer', 'Manufacturer')}{T('composition', 'Composition')}{T('strength', 'Strength')}{T('packSize', 'Pack size')}{T('storage', 'Storage')}
+        {T('name', 'Name', true)}{T('brand', 'Brand')}{T('genericName', 'Generic name')}{T('manufacturer', 'Manufacturer')}{T('composition', 'Composition')}{T('strength', 'Strength')}{T('packSize', 'Pack size')}{T('storage', 'Storage')}{T('mrp', 'MRP (₹) *', true)}
         <label className="block text-sm">Category<select className="input mt-1" value={f.categorySlug} onChange={set('categorySlug')}>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
         <fieldset className="flex flex-wrap items-center gap-4 text-sm md:col-span-3"><legend className="sr-only">Safety flags</legend>
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.requiresPrescription} disabled={f.isRestricted} onChange={flag('requiresPrescription')} /> Needs prescription</label>
@@ -37,11 +37,12 @@ export default function AdminCatalogue() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.requiresColdChain} onChange={flag('requiresColdChain')} /> Needs cold storage (not deliverable yet)</label></fieldset>
         <div className="flex items-center gap-3 md:col-span-3"><button className="btn-primary">{editId ? 'Save changes' : 'Add medicine'}</button>{editId && <button type="button" className="btn-outline" onClick={reset}>Cancel</button>}{err && <span role="alert" className="text-sm text-danger">{err}</span>}{msg && <span role="status" className="text-sm text-brand">{msg}</span>}</div>
         <p className="text-xs text-muted md:col-span-3">Which medicines need a prescription or are restricted is a legal classification. Confirm it with a qualified pharmacist or the applicable Schedule before saving.</p>
+        <p className="text-xs text-muted md:col-span-3">The MRP you set here is the price customers pay at every pharmacy. Pharmacies only choose which products they stock and how many. Changing the MRP updates every pharmacy straight away.</p>
       </form>
       <section><div className="mb-2 flex flex-wrap items-center gap-3"><label className="sr-only" htmlFor="cq">Search catalogue</label><input id="cq" className="input !w-64" placeholder="Search name or generic" value={q} onChange={(e) => setQ(e.target.value)} /><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} /> Show withdrawn</label></div>
         {rows === null ? <div className="skeleton h-24" /> : rows.length === 0 ? <p className="card p-4 text-sm text-muted">No medicines match.</p> : (
-          <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-line text-xs text-muted"><tr><th className="p-2">Medicine</th><th>Category</th><th>Flags</th><th>Pharmacies</th><th /></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.id} className={`border-b border-line last:border-0 ${r.isActive ? '' : 'opacity-60'}`}><td className="p-2"><b>{r.name}</b>{r.isDemo && ' · demo'}<br /><span className="text-xs text-muted">{[r.brand, r.strength, r.packSize].filter(Boolean).join(' · ')}</span></td><td>{r.categoryName}</td>
+          <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-line text-xs text-muted"><tr><th className="p-2">Medicine</th><th>MRP</th><th>Category</th><th>Flags</th><th>Pharmacies</th><th /></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id} className={`border-b border-line last:border-0 ${r.isActive ? '' : 'opacity-60'}`}><td className="p-2"><b>{r.name}</b>{r.isDemo && ' · demo'}<br /><span className="text-xs text-muted">{[r.brand, r.strength, r.packSize].filter(Boolean).join(' · ')}</span></td><td>{r.mrpPaise ? `₹${(r.mrpPaise / 100).toFixed(2)}` : <span className="text-danger">Not set</span>}</td><td>{r.categoryName}</td>
               <td className="text-xs">{[r.requiresPrescription && 'Rx', r.isRestricted && 'Restricted', r.requiresColdChain && 'Cold chain', !r.isActive && 'Withdrawn'].filter(Boolean).join(', ') || '—'}</td><td>{r.pharmacyCount}</td>
               <td className="space-x-3 p-2 text-right"><button className="font-semibold text-brand hover:underline" onClick={() => edit(r)}>Edit</button><button className={`font-semibold hover:underline ${r.isActive ? 'text-danger' : 'text-brand'}`} onClick={() => toggle(r)}>{r.isActive ? 'Withdraw' : 'Restore'}</button></td></tr>)}</tbody></table></div>)}</section>
     </div>

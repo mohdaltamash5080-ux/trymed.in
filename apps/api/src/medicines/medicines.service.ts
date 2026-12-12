@@ -18,8 +18,6 @@ const SCOPE = `
   JOIN pharmacies p ON p.id = i.pharmacy_id
   WHERE $3::text IS NULL AND p.verification_status = 'approved' AND p.accepting_orders
     AND i.is_available AND (i.quantity - i.reserved_quantity) > 0
-    AND (NOT EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id = i.id)
-         OR EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id = i.id AND b.quantity > 0 AND b.expiry_date >= CURRENT_DATE))
     AND ($1::float8 IS NULL OR ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography, p.delivery_radius_m))`;
 
 @Injectable()

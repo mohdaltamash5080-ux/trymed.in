@@ -3,7 +3,7 @@ import { BarChart3, MapPin, Package, ShieldCheck, Truck, Wallet } from 'lucide-r
 
 const benefits = [
   { icon: MapPin, t: 'Reach nearby customers', d: 'Appear to people in your delivery radius who are looking for medicines.' },
-  { icon: Package, t: 'Manage digital inventory', d: 'Prices, stock, batches and expiry dates in one place, with CSV import and export.' },
+  { icon: Package, t: 'Manage digital inventory', d: 'Pick products from the TRYMED catalogue, set how many you have, and keep stock up to date. CSV import and export included.' },
   { icon: ShieldCheck, t: 'Verified listing', d: 'Listed only after your drug licence and registered pharmacist are verified.' },
   { icon: Truck, t: 'Deliveries handled', d: 'Delivery partners collect orders from your store (arrives with the delivery release).' },
   { icon: Wallet, t: 'Earnings and settlements', d: 'Transparent settlement reports (arrives with the payments release).' },

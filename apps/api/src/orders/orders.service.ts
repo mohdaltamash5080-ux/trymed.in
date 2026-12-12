@@ -60,13 +60,12 @@ export class OrdersService {
     if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders) throw new BadRequestException('This pharmacy is not accepting orders right now');
     if (!ph.in_range) throw new BadRequestException('This pharmacy does not deliver to your address');
 
-    // Lock inventory rows and check live stock / availability / expiry.
+    // Lock inventory rows and check live stock / availability.
     for (const l of lines) {
       const r = (await c.query(
-        `SELECT i.quantity, i.reserved_quantity, i.is_available,
-                (NOT EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id=i.id) OR EXISTS (SELECT 1 FROM medicine_batches b WHERE b.inventory_id=i.id AND b.quantity>0 AND b.expiry_date >= CURRENT_DATE)) AS unexpired
+        `SELECT i.quantity, i.reserved_quantity, i.is_available
            FROM pharmacy_inventory i WHERE i.id=$1 FOR UPDATE`, [l.inventoryId])).rows[0];
-      if (!r.is_available || !r.unexpired) throw new BadRequestException(`${l.name} is no longer available`);
+      if (!r.is_available) throw new BadRequestException(`${l.name} is no longer available`);
       if (r.quantity - r.reserved_quantity < l.qty) throw new BadRequestException(`Only ${Math.max(0, r.quantity - r.reserved_quantity)} unit(s) of ${l.name} are available`);
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);

@@ -79,3 +79,7 @@ JOIN LATERAL (SELECT
       WHEN 'Fluoride Toothpaste' THEN 9500 WHEN 'Metformin Tablets' THEN 3800 ELSE 5200 END AS mrp,
     5 + (abs(hashtext(m.id::text)) % 10) AS disc) base ON true
 WHERE p.is_demo AND p.verification_status = 'approved';
+
+-- Catalogue price: the admin-set MRP is the price in every pharmacy
+UPDATE medicines m SET mrp_paise = (SELECT max(mrp_paise) FROM pharmacy_inventory i WHERE i.medicine_id = m.id) WHERE m.is_demo AND m.mrp_paise IS NULL;
+UPDATE pharmacy_inventory i SET mrp_paise = m.mrp_paise, selling_price_paise = m.mrp_paise FROM medicines m WHERE m.id = i.medicine_id AND m.is_demo AND m.mrp_paise IS NOT NULL;

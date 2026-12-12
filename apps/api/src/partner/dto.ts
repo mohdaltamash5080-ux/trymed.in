@@ -27,17 +27,11 @@ export class RegisterPharmacyDto {
 
 export class AddInventoryDto {
   @IsUUID() medicineId: string;
-  @Type(() => Number) @IsNumber() @Min(0.01) mrp: number;            // rupees
-  @Type(() => Number) @IsNumber() @Min(0.01) sellingPrice: number;   // rupees
   @Type(() => Number) @IsInt() @Min(0) @Max(100000) quantity: number;
-  @IsOptional() @IsString() @MaxLength(40) batchNumber?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) expiryDate?: string;
 }
 
 export class UpdateInventoryDto {
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0.01) mrp?: number;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0.01) sellingPrice?: number;
-  @IsOptional() @IsBoolean() isAvailable?: boolean;
+  @IsBoolean() isAvailable: boolean;
 }
 
 export class AdjustStockDto {

@@ -10,7 +10,6 @@ export type StaffRole = 'owner' | 'pharmacist' | 'staff';
 export interface Membership { pharmacyId: string; staffRole: StaffRole; status: string }
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
-const paise = (rupees: number) => Math.round(rupees * 100);
 const DOC_KINDS = ['drug_licence', 'pharmacist_registration', 'business_registration', 'gst', 'store_photo', 'other'];
 
 @Injectable()
@@ -86,30 +85,24 @@ export class PartnerService {
               count(*) FILTER (WHERE quantity > 0 AND quantity <= 10)::int AS low_stock,
               count(*) FILTER (WHERE quantity = 0)::int AS out_of_stock
          FROM pharmacy_inventory WHERE pharmacy_id=$1`, [m.pharmacyId]);
-    const exp = await this.db.one<any>(
-      `SELECT count(DISTINCT i.id)::int AS n FROM medicine_batches b JOIN pharmacy_inventory i ON i.id=b.inventory_id
-        WHERE i.pharmacy_id=$1 AND b.quantity > 0 AND b.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 60`, [m.pharmacyId]);
-    return { availableProducts: s.available, lowStock: s.low_stock, outOfStock: s.out_of_stock, expiringWithin60Days: exp.n };
+    return { availableProducts: s.available, lowStock: s.low_stock, outOfStock: s.out_of_stock };
   }
 
-  catalogue(q = '') {
+  async catalogue(userId: string, q = '') {
+    const { pharmacyId } = await this.membership(userId);
     const term = q.trim().slice(0, 60);
     return this.db.query(
-      `SELECT id, name, brand, generic_name AS "genericName", strength, pack_size AS "packSize", requires_prescription AS "requiresPrescription"
-         FROM medicines WHERE is_active AND ($1 = '' OR name ILIKE '%'||$1||'%' OR generic_name ILIKE '%'||$1||'%') ORDER BY name LIMIT 30`, [term]);
+      `SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription", m.mrp_paise AS "mrpPaise",
+              EXISTS (SELECT 1 FROM pharmacy_inventory i WHERE i.medicine_id=m.id AND i.pharmacy_id=$2) AS "alreadyListed"
+         FROM medicines m WHERE m.is_active AND m.mrp_paise IS NOT NULL AND ($1 = '' OR m.name ILIKE '%'||$1||'%' OR m.generic_name ILIKE '%'||$1||'%' OR m.brand ILIKE '%'||$1||'%') ORDER BY m.name LIMIT 30`, [term, pharmacyId]);
   }
 
   inventory(pharmacyId: string, q = '') {
     return this.db.query(
       `SELECT i.id, m.id AS "medicineId", m.name, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription",
-              i.mrp_paise AS "mrpPaise", i.selling_price_paise AS "sellingPricePaise", i.quantity, i.reserved_quantity AS "reserved", i.is_available AS "isAvailable",
-              (SELECT min(b.expiry_date)::text FROM medicine_batches b WHERE b.inventory_id=i.id AND b.quantity>0) AS "nearestExpiry"
+              i.mrp_paise AS "mrpPaise", i.selling_price_paise AS "sellingPricePaise", i.quantity, i.reserved_quantity AS "reserved", i.is_available AS "isAvailable"
          FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id
         WHERE i.pharmacy_id=$1 AND ($2='' OR m.name ILIKE '%'||$2||'%') ORDER BY m.name LIMIT 200`, [pharmacyId, q.trim().slice(0, 60)]);
-  }
-
-  private checkPrices(mrp: number, price: number) {
-    if (price > mrp) throw new BadRequestException('Selling price cannot exceed MRP');
   }
 
   private async setStock(c: PoolClient, inventoryId: string, newQty: number, reason: string, actor: string) {
@@ -121,22 +114,17 @@ export class PartnerService {
     await c.query(`INSERT INTO stock_adjustments (inventory_id, delta, quantity_after, reason, actor_user_id) VALUES ($1,$2,$3,$4,$5)`, [inventoryId, newQty - quantity, newQty, reason, actor]);
   }
 
+  /** The price is the admin-set catalogue MRP; the pharmacy only says how many it has. */
   private async upsertItem(c: PoolClient, pharmacyId: string, d: AddInventoryDto, actor: string) {
-    this.checkPrices(d.mrp, d.sellingPrice);
-    if (d.expiryDate && d.expiryDate <= todayIso()) throw new BadRequestException('Expired products cannot be listed');
-    if (!!d.batchNumber !== !!d.expiryDate) throw new BadRequestException('Batch number and expiry date must be given together');
-    const med = await c.query(`SELECT 1 FROM medicines WHERE id=$1 AND is_active`, [d.medicineId]);
+    const med = await c.query(`SELECT mrp_paise FROM medicines WHERE id=$1 AND is_active`, [d.medicineId]);
     if (!med.rowCount) throw new NotFoundException('Medicine is not in the catalogue');
+    const price = med.rows[0].mrp_paise;
+    if (!price) throw new BadRequestException('This product has no price yet. TRYMED will add it soon.');
     const inv = await c.query(
       `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, mrp_paise, selling_price_paise, quantity)
-       VALUES ($1,$2,$3,$4,0) ON CONFLICT (pharmacy_id, medicine_id) DO UPDATE SET mrp_paise=EXCLUDED.mrp_paise, selling_price_paise=EXCLUDED.selling_price_paise
-       RETURNING id`, [pharmacyId, d.medicineId, paise(d.mrp), paise(d.sellingPrice)]);
+       VALUES ($1,$2,$3,$3,0) ON CONFLICT (pharmacy_id, medicine_id) DO UPDATE SET mrp_paise=EXCLUDED.mrp_paise, selling_price_paise=EXCLUDED.selling_price_paise
+       RETURNING id`, [pharmacyId, d.medicineId, price]);
     const id = inv.rows[0].id;
-    if (d.batchNumber) {
-      await c.query(
-        `INSERT INTO medicine_batches (inventory_id, batch_number, expiry_date, quantity) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (inventory_id, batch_number) DO UPDATE SET expiry_date=EXCLUDED.expiry_date, quantity=EXCLUDED.quantity`, [id, d.batchNumber, d.expiryDate, d.quantity]);
-    }
     await this.setStock(c, id, d.quantity, 'Inventory entry', actor);
     return id as string;
   }
@@ -149,12 +137,8 @@ export class PartnerService {
 
   async updateItem(userId: string, id: string, d: UpdateInventoryDto) {
     const m = await this.membership(userId, ['owner', 'pharmacist']);
-    const cur = await this.db.one<any>(`SELECT mrp_paise, selling_price_paise FROM pharmacy_inventory WHERE id=$1 AND pharmacy_id=$2`, [id, m.pharmacyId]);
-    if (!cur) throw new NotFoundException();
-    const mrp = d.mrp !== undefined ? paise(d.mrp) : cur.mrp_paise;
-    const price = d.sellingPrice !== undefined ? paise(d.sellingPrice) : cur.selling_price_paise;
-    this.checkPrices(mrp, price);
-    await this.db.query(`UPDATE pharmacy_inventory SET mrp_paise=$2, selling_price_paise=$3, is_available=COALESCE($4,is_available) WHERE id=$1`, [id, mrp, price, d.isAvailable ?? null]);
+    const r = await this.db.one(`UPDATE pharmacy_inventory SET is_available=$3 WHERE id=$1 AND pharmacy_id=$2 RETURNING id`, [id, m.pharmacyId, d.isAvailable]);
+    if (!r) throw new NotFoundException();
     return { ok: true };
   }
 
@@ -188,10 +172,10 @@ export class PartnerService {
   async exportCsv(userId: string) {
     const m = await this.membership(userId);
     const rows = await this.db.query(
-      `SELECT m.name, COALESCE(m.strength,'') strength, COALESCE(m.pack_size,'') pack_size, i.mrp_paise/100.0 mrp, i.selling_price_paise/100.0 selling_price, i.quantity
+      `SELECT m.name, COALESCE(m.strength,'') strength, COALESCE(m.pack_size,'') pack_size, i.quantity
          FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.pharmacy_id=$1 ORDER BY m.name`, [m.pharmacyId]);
     const esc = (v: any) => `"${String(v).replace(/"/g, '""')}"`;
-    return ['name,strength,pack_size,mrp,selling_price,quantity,batch_number,expiry_date', ...rows.map((r) => [r.name, r.strength, r.pack_size, r.mrp, r.selling_price, r.quantity, '', ''].map(esc).join(','))].join('\n');
+    return ['name,strength,pack_size,quantity', ...rows.map((r) => [r.name, r.strength, r.pack_size, r.quantity].map(esc).join(','))].join('\n');
   }
 
   /** Rows are matched to the admin-managed catalogue; unknown medicines are reported, never auto-created. */
@@ -211,10 +195,9 @@ export class PartnerService {
           [r.name ?? '', r.strength ?? '', r.pack_size ?? '']);
         if (!med) throw new BadRequestException(`"${r.name}" was not found in the catalogue`);
         const dto = Object.assign(new AddInventoryDto(), {
-          medicineId: med.id, mrp: Number(r.mrp), sellingPrice: Number(r.selling_price), quantity: Number(r.quantity),
-          batchNumber: r.batch_number || undefined, expiryDate: r.expiry_date || undefined,
+          medicineId: med.id, quantity: Number(r.quantity),
         });
-        if (![dto.mrp, dto.sellingPrice, dto.quantity].every(Number.isFinite) || dto.mrp <= 0 || dto.sellingPrice <= 0 || !Number.isInteger(dto.quantity) || dto.quantity < 0) throw new BadRequestException('mrp, selling_price and quantity must be valid numbers');
+        if (!Number.isInteger(dto.quantity) || dto.quantity < 0) throw new BadRequestException('quantity must be a whole number');
         await this.db.tx((c) => this.upsertItem(c, m.pharmacyId, dto, userId));
         imported++;
       } catch (e: any) { errors.push({ row, message: e.message ?? 'Invalid row' }); }

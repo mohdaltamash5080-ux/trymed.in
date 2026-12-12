@@ -101,7 +101,7 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
 
   it('approved pharmacy with stock appears to customers; suspension removes it', async () => {
     const med = await db.one<any>(`SELECT id FROM medicines WHERE name='Paracetamol Tablets'`);
-    await applicant.post('/partner/inventory').send({ medicineId: med.id, mrp: 30, sellingPrice: 27, quantity: 25, batchNumber: 'B1', expiryDate: '2030-01-01' }).expect(201);
+    await applicant.post('/partner/inventory').send({ medicineId: med.id, quantity: 25 }).expect(201);
     let near = await request(http()).get('/pharmacies/nearby?lat=28.5555&lng=77.2755').expect(200);
     expect(near.body.pharmacies.map((p: any) => p.id)).toContain(pharmacyId);
     const admin = await adminAgent(app);
@@ -114,12 +114,28 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
     let owner: ReturnType<typeof request.agent>; let medId: string;
     beforeAll(async () => { owner = await login('demo-owner@trymed.test'); medId = (await db.one<any>(`SELECT id FROM medicines WHERE name='Ibuprofen Tablets'`)).id; });
 
-    it('rejects expired batches and price above MRP', async () => {
-      await owner.post('/partner/inventory').send({ medicineId: medId, mrp: 42, sellingPrice: 38, quantity: 5, batchNumber: 'OLD', expiryDate: yesterday }).expect(400);
-      await owner.post('/partner/inventory').send({ medicineId: medId, mrp: 42, sellingPrice: 50, quantity: 5 }).expect(400);
+    it('takes the price from the catalogue, ignoring any price or expiry the pharmacy sends', async () => {
+      const cat = await owner.get('/partner/catalogue?q=Ibuprofen').expect(200);
+      expect(cat.body[0].mrpPaise).toBeGreaterThan(0);
+      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7, sellingPrice: 1, mrp: 1, expiryDate: '2030-01-01' }).expect(400);
+      const before = (await db.one<any>(`SELECT quantity FROM pharmacy_inventory WHERE medicine_id=$1 AND pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`, [medId])).quantity;
+      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: 7 }).expect(201);
+      const list = await owner.get('/partner/inventory?q=Ibuprofen').expect(200);
+      expect(list.body[0].sellingPricePaise).toBe(cat.body[0].mrpPaise);
+      expect(list.body[0].quantity).toBe(7);
+      expect(cat.body[0].alreadyListed).toBe(true);
+      await owner.post('/partner/inventory').send({ medicineId: medId, quantity: before }).expect(201); // put the demo stock back
     });
 
-    it('prevents negative stock, records history, and hides expired-only items from search', async () => {
+    it('hides a product that has no price yet from the pharmacy catalogue', async () => {
+      const m = await db.one<any>(`INSERT INTO medicines (name, strength, pack_size) VALUES ('Unpriced Test Item','1 mg','Strip') RETURNING id`);
+      const cat = await owner.get('/partner/catalogue?q=Unpriced').expect(200);
+      expect(cat.body.length).toBe(0);
+      await owner.post('/partner/inventory').send({ medicineId: m.id, quantity: 1 }).expect(400);
+      await db.query(`DELETE FROM medicines WHERE id=$1`, [m.id]);
+    });
+
+    it('prevents negative stock, records history, and keeps it visible in search', async () => {
       const list = await owner.get('/partner/inventory?q=Ibuprofen').expect(200);
       const id = list.body[0].id; const q = list.body[0].quantity;
       await owner.post(`/partner/inventory/${id}/adjust`).send({ delta: -(q + 1), reason: 'too many' }).expect(400);
@@ -127,22 +143,21 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
       const h = await owner.get(`/partner/inventory/${id}/history`).expect(200);
       expect(h.body[0].reason).toBe('damaged unit');
       await owner.post(`/partner/inventory/${id}/adjust`).send({ delta: 1, reason: 'restock correction' }).expect(201);
-      await db.query(`INSERT INTO medicine_batches (inventory_id, batch_number, expiry_date, quantity) VALUES ($1,'EXP1', CURRENT_DATE - 1, 10)`, [id]);
-      await db.query(`DELETE FROM medicine_batches WHERE inventory_id=$1 AND batch_number<>'EXP1'`, [id]);
       const s = await request(http()).get('/medicines/search?q=Ibuprofen&lat=28.56&lng=77.29').expect(200);
-      expect(s.body.find((m: any) => m.name === 'Ibuprofen Tablets')?.bestPharmacyName).not.toBe('Demo Pharmacy - Jamia Nagar');
-      await db.query(`DELETE FROM medicine_batches WHERE inventory_id=$1`, [id]);
+      expect(s.body.find((m: any) => m.name === 'Ibuprofen Tablets')?.bestPharmacyName).toBeTruthy();
     });
 
     it('staff of one pharmacy cannot touch another pharmacy\'s inventory', async () => {
       const other = await db.one<any>(`SELECT i.id FROM pharmacy_inventory i JOIN pharmacies p ON p.id=i.pharmacy_id WHERE p.name='Demo Pharmacy - Okhla' LIMIT 1`);
       await owner.post(`/partner/inventory/${other.id}/adjust`).send({ delta: 1, reason: 'sneaky' }).expect(404);
-      await owner.patch(`/partner/inventory/${other.id}`).send({ sellingPrice: 1 }).expect(404);
+      await owner.patch(`/partner/inventory/${other.id}`).send({ isAvailable: false }).expect(404);
     });
 
     it('imports CSV, reporting unknown medicines instead of inventing them; exports CSV', async () => {
-      const csv = 'name,strength,pack_size,mrp,selling_price,quantity,batch_number,expiry_date\nParacetamol Tablets,500 mg,Strip of 15 tablets,30,28,40,,\nMade Up Drug,10 mg,Strip,10,9,5,,\nCetirizine Tablets,10 mg,Strip of 10 tablets,35,40,5,,';
+      const csv = 'name,strength,pack_size,quantity\nParacetamol Tablets,500 mg,Strip of 15 tablets,40\nMade Up Drug,10 mg,Strip,5\nCetirizine Tablets,10 mg,Strip of 10 tablets,-5';
+      const pm = (await db.one<any>(`SELECT i.id, i.quantity FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE m.name='Paracetamol Tablets' AND i.pharmacy_id=(SELECT pharmacy_id FROM pharmacy_staff s JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1)`));
       const r = await owner.post('/partner/inventory-import').send({ csv }).expect(201);
+      await db.query(`UPDATE pharmacy_inventory SET quantity=$2 WHERE id=$1`, [pm.id, pm.quantity]);
       expect(r.body.imported).toBe(1);
       expect(r.body.errors.length).toBe(2);
       const ex = await owner.get('/partner/inventory-export.csv').expect(200);

@@ -69,7 +69,7 @@ export default function Dashboard() {
         <section aria-label="Overview">
           <h2 className="mb-2 font-bold">Overview</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="Products available" value={ov.availableProducts} /><Stat label="Low stock (≤10)" value={ov.lowStock} /><Stat label="Out of stock" value={ov.outOfStock} /><Stat label="Expiring in 60 days" value={ov.expiringWithin60Days} />
+            <Stat label="Products available" value={ov.availableProducts} /><Stat label="Low stock (≤10)" value={ov.lowStock} /><Stat label="Out of stock" value={ov.outOfStock} />
           </div>
           <p className="mt-2 text-xs text-muted">Revenue, earnings and settlements appear here once payments are released. Prescription review and callbacks are for registered pharmacists only.</p>
         </section>
