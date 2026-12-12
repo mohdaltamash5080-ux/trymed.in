@@ -45,8 +45,17 @@ export default function Pay() {
       // Whatever the window says, the server asks Cashfree directly before the order is marked paid.
       const v = await api('/payments/verify', { method: 'POST', body: JSON.stringify({ orderId: id }) });
       if (v.status === 'paid') done(); else { setError(v.status === 'failed' ? 'The payment did not go through. You can try again.' : 'We have not received the payment yet. If money was deducted it will be confirmed shortly.'); setBusy(false); }
-    } catch (e: any) { if (/10-digit/.test(e.message ?? '')) setNeedPhone(true); setError(e.message); started.current = false; setBusy(false); }
+    } catch (e: any) { const ask = /10-digit/.test(e.message ?? '') && !needPhone; if (/10-digit/.test(e.message ?? '')) setNeedPhone(true); setError(ask ? '' : e.message); started.current = false; setBusy(false); }
   };
+
+  // Online payment goes straight to the Cashfree window; the button below is only a fallback if the window is closed.
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || !user || !o || !cfg || cfg.demo || o.status !== 'awaiting_payment') return;
+    if (new URLSearchParams(window.location.search).get('cf')) return;
+    auto.current = true; checkout();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, o, cfg]);
 
   if (!user || !o || !cfg) return error ? <p role="alert" className="card p-5 text-danger">{error}</p> : <div className="skeleton h-40" />;
   const isDemo = !!cfg.demo;
