@@ -11,7 +11,7 @@ interface Props { open: boolean; title?: string; hint?: string; initial?: { lat:
  * The address under the pin is read back (reverse geocoded) so the customer sees what will be saved.
  */
 export function MapPicker({ open, title = 'Select delivery location', hint = 'Move the map so the pin is on your exact doorstep.', initial, onClose, onConfirm }: Props) {
-  const box = useRef<HTMLDivElement>(null); const map = useRef<any>(null); const gm = useRef<any>(null); const token = useRef<any>(null); const geocodeSeq = useRef(0);
+  const box = useRef<HTMLDivElement>(null); const map = useRef<any>(null); const gm = useRef<any>(null); const token = useRef<any>(null); const geocodeSeq = useRef(0); const lastCenter = useRef<{ lat: number; lng: number } | null>(null);
   const initialRef = useRef(initial); initialRef.current = initial;   // read when the map opens; a new object from the parent must not rebuild the map
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading'); const [error, setError] = useState('');
   const [place, setPlace] = useState<PickedPlace | null>(null); const [resolving, setResolving] = useState(false);
@@ -19,7 +19,9 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
 
   const reverse = useCallback(async () => {
     if (!map.current || !gm.current) return;
-    const c = map.current.getCenter(); const lat = c.lat(), lng = c.lng(); const seq = ++geocodeSeq.current;
+    const c = map.current.getCenter(); const lat = c.lat(), lng = c.lng();
+    const last = lastCenter.current; if (last && Math.abs(last.lat - lat) < 1e-6 && Math.abs(last.lng - lng) < 1e-6) return;   // the map only resized: same spot, nothing to look up again
+    lastCenter.current = { lat, lng }; const seq = ++geocodeSeq.current;
     setResolving(true);
     try {
       const { Geocoder } = gm.current.geocoding;
@@ -31,7 +33,7 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
   }, []);
 
   useEffect(() => {
-    if (!open) return; let off = false; setStatus('loading'); setError(''); setPlace(null); setQ(''); setSugg([]);
+    if (!open) return; let off = false; setStatus('loading'); setError(''); setPlace(null); lastCenter.current = null; setQ(''); setSugg([]);
     (async () => {
       try {
         const g = await loadMaps(); if (off || !box.current) return;
@@ -98,7 +100,7 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
       </div>
       <div className="space-y-2 border-t border-line p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</p>
-        <p className="min-h-[2.5rem] text-sm" aria-live="polite">{status !== 'ready' ? hint : resolving ? 'Finding the address…' : place?.formatted ? <><b className="inline-flex items-center gap-1"><MapPin size={14} className="text-brand" />{place.locality || place.line.split(',')[0]}</b><br /><span className="text-muted">{place.formatted}</span></> : <span className="text-muted">{hint}</span>}</p>
+        <p className="h-[4.5rem] overflow-hidden text-sm" aria-live="polite">{status !== 'ready' ? hint : resolving ? 'Finding the address…' : place?.formatted ? <><b className="inline-flex items-center gap-1"><MapPin size={14} className="text-brand" />{place.locality || place.line.split(',')[0]}</b><br /><span className="text-muted">{place.formatted}</span></> : <span className="text-muted">{hint}</span>}</p>
         {status === 'ready' && error && <p role="alert" className="text-xs text-danger">{error}</p>}
         <button className="btn-primary w-full" disabled={status !== 'ready' || !place || resolving} onClick={() => place && onConfirm(place)}>Confirm location</button>
       </div>
