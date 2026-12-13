@@ -12,6 +12,7 @@ interface Props { open: boolean; title?: string; hint?: string; initial?: { lat:
  */
 export function MapPicker({ open, title = 'Select delivery location', hint = 'Move the map so the pin is on your exact doorstep.', initial, onClose, onConfirm }: Props) {
   const box = useRef<HTMLDivElement>(null); const map = useRef<any>(null); const gm = useRef<any>(null); const token = useRef<any>(null); const geocodeSeq = useRef(0);
+  const initialRef = useRef(initial); initialRef.current = initial;   // read when the map opens; a new object from the parent must not rebuild the map
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading'); const [error, setError] = useState('');
   const [place, setPlace] = useState<PickedPlace | null>(null); const [resolving, setResolving] = useState(false);
   const [q, setQ] = useState(''); const [sugg, setSugg] = useState<{ id: string; main: string; secondary: string; ref: any }[]>([]);
@@ -36,12 +37,12 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
         const g = await loadMaps(); if (off || !box.current) return;
         const [{ Map }, places, geocoding] = await Promise.all([g.maps.importLibrary('maps'), g.maps.importLibrary('places'), g.maps.importLibrary('geocoding')]);
         gm.current = { places, geocoding }; token.current = new places.AutocompleteSessionToken();
-        map.current = new Map(box.current, { center: initial ?? DELHI, zoom: initial ? 17 : 13, disableDefaultUI: true, zoomControl: true, gestureHandling: 'greedy', clickableIcons: false, keyboardShortcuts: true });
+        map.current = new Map(box.current, { center: initialRef.current ?? DELHI, zoom: initialRef.current ? 17 : 13, disableDefaultUI: true, zoomControl: true, gestureHandling: 'greedy', clickableIcons: false, keyboardShortcuts: true });
         map.current.addListener('idle', reverse); setStatus('ready');
       } catch (e: any) { if (!off) { setStatus('error'); setError(e.message || 'The map could not be loaded.'); } }
     })();
     return () => { off = true; map.current = null; };
-  }, [open, initial, reverse]);
+  }, [open, reverse]);
 
   // Address search with suggestions (India only), delayed a little so each keystroke is not a request.
   useEffect(() => {
