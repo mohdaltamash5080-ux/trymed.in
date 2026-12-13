@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import '@fontsource-variable/inter'; // Inter is served with the site so every device shows the same type, not whatever heavy fallback it has
 import './globals.css';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';

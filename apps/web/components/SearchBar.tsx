@@ -75,7 +75,7 @@ export function SearchBar({ initial = '' }: { initial?: string }) {
       </form>
       <p role="status" aria-live="polite" className={voiceMsg ? 'mt-1 text-xs text-danger' : 'sr-only'}>{voiceMsg || (listening ? 'Listening' : '')}</p>
       {open && list.length > 0 && (
-        <ul className="card absolute z-40 mt-1 w-full overflow-hidden py-1 shadow-sm">
+        <ul className="card absolute z-40 mt-1 w-full overflow-hidden py-1 text-charcoal shadow-sm">
           {q.trim().length < 2 && <li className="px-3 py-1 text-xs font-semibold text-muted">Recent searches</li>}
           {list.map((s) => (
             <li key={s}><button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-brand-mint" onClick={() => { setQ(s); go(s); }}>

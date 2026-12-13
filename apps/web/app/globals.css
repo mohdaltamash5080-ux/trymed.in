@@ -24,7 +24,7 @@
   .btn-ghost { @apply btn text-charcoal hover:bg-black/5; }
   .card { @apply bg-white border border-line rounded-lg shadow-card; }
   a.card, button.card { @apply transition duration-150 hover:border-brand/60 hover:shadow-lift; }
-  .input { @apply h-10 w-full rounded-md border border-line bg-white px-3 text-sm placeholder:text-muted transition focus:border-brand focus:ring-2 focus:ring-brand/15; }
+  .input { @apply h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-charcoal placeholder:text-muted transition focus:border-brand focus:ring-2 focus:ring-brand/15; }
   .section-title { @apply text-lg font-bold sm:text-xl; }
   .see-all { @apply text-sm font-semibold text-brand hover:underline; }
   .skeleton { @apply animate-pulse rounded bg-black/[0.06]; }

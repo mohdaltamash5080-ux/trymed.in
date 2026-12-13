@@ -28,7 +28,7 @@ export default function Home() {
       {/* Hero: the first thing a customer needs is a search and the pharmacies around them. */}
       <section className="hero-in grid gap-6 rounded-xl bg-brand px-5 py-7 text-white sm:px-8 sm:py-9 lg:grid-cols-[1.15fr_1fr] lg:gap-10">
         <div className="flex flex-col justify-center">
-          <h1 className="max-w-xl text-3xl font-extrabold leading-[1.1] sm:text-[2.6rem]">Medicines from the pharmacy down your street.</h1>
+          <h1 className="max-w-xl break-words text-3xl font-extrabold leading-[1.1] sm:text-[2.6rem]">Medicines from the pharmacy down your street.</h1>
           <p className="mt-3 max-w-md text-[15px] text-white/85">Search a medicine, pick a nearby pharmacy and get it delivered now or at a time you choose.</p>
           <div className="mt-5 max-w-lg"><SearchBar /></div>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
