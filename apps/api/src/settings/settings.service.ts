@@ -1,4 +1,4 @@
-import { BadRequestException, Global, Injectable, Module } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Global, Injectable, Module } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { demandFor, Demand } from '../common/demand';
 
@@ -74,6 +74,13 @@ export class DemandService {
   }
 }
 
+/** What a customer needs to know before checkout: the same fee rules the order is priced with. Public and read-only. */
+@Controller('settings')
+export class PublicSettingsController {
+  constructor(private readonly s: SettingsService) {}
+  @Get('delivery') async delivery() { const v = await this.s.get(); return { deliveryFeePaise: v.deliveryFeePaise, freeDeliveryAbovePaise: v.freeDeliveryAbovePaise, platformFeePaise: v.platformFeePaise }; }
+}
+
 @Global()
-@Module({ providers: [SettingsService, DemandService], exports: [SettingsService, DemandService] })
+@Module({ controllers: [PublicSettingsController], providers: [SettingsService, DemandService], exports: [SettingsService, DemandService] })
 export class SettingsModule {}

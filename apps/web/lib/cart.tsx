@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
 export interface CartItem { medicineId: string; name: string; pharmacyId: string; pharmacyName: string; pricePaise: number; mrpPaise: number; qty: number; requiresPrescription: boolean }
-interface Ctx { items: CartItem[]; count: number; add(i: Omit<CartItem, 'qty'>): void; setQty(id: string, qty: number): void; remove(id: string): void; clearPharmacy(pharmacyId: string): void; clearRx(pharmacyId: string): void }
+interface Ctx { items: CartItem[]; loaded: boolean; count: number; add(i: Omit<CartItem, 'qty'>): void; setQty(id: string, qty: number): void; remove(id: string): void; clearPharmacy(pharmacyId: string): void; clearRx(pharmacyId: string): void }
 const CartCtx = createContext<Ctx>(null as any);
 export const useCart = () => useContext(CartCtx);
 const KEY = 'trymed.cart';
@@ -21,5 +21,5 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const remove: Ctx['remove'] = (id) => setItems((cur) => cur.filter((c) => c.medicineId !== id));
   const clearPharmacy = (pid: string) => setItems((cur) => cur.filter((c) => c.pharmacyId !== pid));
   const clearRx = (pid: string) => setItems((cur) => cur.filter((c) => !(c.pharmacyId === pid && c.requiresPrescription)));
-  return <CartCtx.Provider value={{ items, count: items.reduce((n, i) => n + i.qty, 0), add, setQty, remove, clearPharmacy, clearRx }}>{children}</CartCtx.Provider>;
+  return <CartCtx.Provider value={{ items, loaded: ready, count: items.reduce((n, i) => n + i.qty, 0), add, setQty, remove, clearPharmacy, clearRx }}>{children}</CartCtx.Provider>;
 }

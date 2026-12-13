@@ -120,7 +120,7 @@ function Checkout() {
       </div>
       <aside className="card h-fit p-4">
         <h2 className="font-bold">Order summary</h2>
-        {!preview ? <p className="mt-2 text-sm text-muted">{addressId ? (error ? '' : 'Checking availability…') : 'Choose an address to see your total.'}</p> : (
+        {!preview ? (addressId && !error ? <div className="mt-3 space-y-2" aria-busy="true" aria-label="Checking availability"><div className="skeleton h-16" /><div className="skeleton h-4 w-2/3" /><div className="skeleton h-4 w-1/2" /><div className="skeleton h-4 w-3/5" /></div> : <p className="mt-2 text-sm text-muted">{addressId ? '' : 'Choose an address to see your total.'}</p>) : (
           <>
             {preview.store && (
               <div className="mt-2 rounded border border-brand/30 bg-mint p-3 text-sm" data-testid="nearest-store">
