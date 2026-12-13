@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { RemindersService } from './notifications/reminders.service';
 import { CommonModule } from './common/common.module';
 import { DbModule } from './db/db.module';
 import { AuthModule } from './auth/auth.module';
@@ -25,6 +26,6 @@ import { HealthController } from './health.controller';
     CommonModule, DbModule, AuthModule, AddressesModule, PharmaciesModule, MedicinesModule, PartnerModule, PhotosModule, CareModule, OrdersModule, PaymentsModule, DeliveryModule, SettingsModule, AdminModule, SupportModule, NotificationsModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }, RemindersService],
 })
 export class AppModule {}

@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useRequireAuth } from '@/lib/useRequireAuth';
@@ -26,7 +27,7 @@ export default function AdminCatalogue() {
   if (!user) return <div className="skeleton h-40" />;
   const T = (k: keyof Form, label: string, req?: boolean) => <label key={k} className="block text-sm">{label}<input className="input mt-1" required={req} value={f[k] as string} onChange={set(k)} /></label>;
   return (
-    <div className="space-y-5"><h1 className="text-lg font-bold">Medicine catalogue</h1>
+    <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-lg font-bold">Medicine catalogue</h1><Link href="/admin/catalogue/bulk" className="btn-outline">Change many at once</Link></div>
       <form onSubmit={save} className="card grid gap-3 p-4 md:grid-cols-3" aria-label={editId ? 'Edit medicine' : 'Add medicine'}>
         <h2 className="font-bold md:col-span-3">{editId ? 'Edit medicine' : 'Add a medicine'}</h2>
         {T('name', 'Name', true)}{T('brand', 'Brand')}{T('genericName', 'Generic name')}{T('manufacturer', 'Manufacturer')}{T('composition', 'Composition')}{T('strength', 'Strength')}{T('packSize', 'Pack size')}{T('storage', 'Storage')}
