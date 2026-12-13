@@ -1,11 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { MfaService } from './mfa.service';
+import { EmailOtpService } from './email-otp.service';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard, CurrentUser, MfaExempt, Roles } from './auth.guard';
-import { ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, ProfileDto, RegisterDto, ResetDto } from './dto';
+import { EmailOtpRequestDto, EmailOtpVerifyDto, ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, ProfileDto, RegisterDto, ResetDto } from './dto';
 
 const prod = () => process.env.NODE_ENV === 'production';
 const MFA_ROLES = ['admin', 'pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner'] as const;
@@ -27,7 +28,7 @@ class CodeDto { @IsString() @MinLength(6) @MaxLength(12) code: string; }
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly mfa: MfaService) {}
+  constructor(private readonly auth: AuthService, private readonly mfa: MfaService, private readonly emailOtp: EmailOtpService) {}
 
   @Post('otp/request') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 60_000 } })
   otpRequest(@Body() dto: OtpRequestDto) { return this.auth.requestOtp(dto.mobile); }
@@ -36,6 +37,17 @@ export class AuthController {
   async otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference);
     if ('newUser' in s) return { newUser: true };   // code is correct; the app now asks for a name and sends the same code again
+    return finish(req, res, s);
+  }
+
+  @Post('email-otp/request') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  emailOtpRequest(@Body() dto: EmailOtpRequestDto) { return this.emailOtp.request(dto.email); }
+
+  @Post('email-otp/verify') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async emailOtpVerify(@Body() dto: EmailOtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (!dto.code && !dto.ticket) throw new BadRequestException('Enter the code from your email');
+    const s = await this.emailOtp.verify(dto.email, dto.code, dto.fullName, dto.themePreference, dto.ticket);
+    if ('newUser' in s) return { newUser: true, ticket: s.ticket };   // the code is right; the app now asks for a name and sends the ticket back
     return finish(req, res, s);
   }
 
@@ -80,7 +92,7 @@ export class AuthController {
   @Patch('profile') @UseGuards(AuthGuard) @MfaExempt() @HttpCode(200)
   profile(@CurrentUser() u: { id: string }, @Body() dto: ProfileDto) { return this.auth.setName(u.id, dto.fullName); }
 
-  @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable() }; }
+  @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable(), emailOtpAvailable: this.emailOtp.available() }; }
 
   @Get('me') @UseGuards(AuthGuard) @MfaExempt()
   me(@CurrentUser() u: { id: string; mfa?: boolean }) { return this.auth.me(u.id, u.mfa === true); }

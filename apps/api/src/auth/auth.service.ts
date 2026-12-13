@@ -182,7 +182,7 @@ export class AuthService {
     return { id: u.id, role: u.role, fullName: u.full_name, mobile: u.mobile, email: u.email, themePreference: u.theme_preference ?? 'system', ...(mfa ? { mfa } : {}), ...(u.admin_role ? { adminRole: u.admin_role } : {}) };
   }
 
-  private async issue(user: any, mfaVerified = false) {
+  async issue(user: any, mfaVerified = false) {
     const mr = user.role !== 'admin' && user.role !== 'customer' && (await this.mfa.isEnabled(user.id)); // this account has MFA on, so the session must pass it
     const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.role, mfa: mfaVerified, ar: user.admin_role ?? undefined, mr: mr || undefined }, { expiresIn: '15m' });
     const refreshToken = randomBytes(48).toString('hex');

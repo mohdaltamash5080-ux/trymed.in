@@ -7,14 +7,17 @@ import { useTheme } from '@/lib/theme';
 import { ThemeChoice } from '@/components/ThemeChoice';
 import { roleHome, safeNext } from '@/lib/roleHome';
 
-type Tab = 'otp' | 'email';
+type Tab = 'otp' | 'eotp' | 'email';
 type Mode = 'login' | 'register' | 'forgot';
 
 export default function Login() {
   const router = useRouter();
   const { refresh, user: current, logout } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
   const [tab, setTab] = useState<Tab>('otp'); const [otpOk, setOtpOk] = useState(true);
-  useEffect(() => { api<{ otpAvailable: boolean }>('/auth/config').then((c) => { if (!c.otpAvailable) { setOtpOk(false); setTab('email'); } }).catch(() => {}); }, []);
+  const [eotpOk, setEotpOk] = useState(false);
+  useEffect(() => { api<{ otpAvailable: boolean; emailOtpAvailable?: boolean }>('/auth/config').then((c) => { setEotpOk(!!c.emailOtpAvailable); if (!c.otpAvailable) { setOtpOk(false); setTab(c.emailOtpAvailable ? 'eotp' : 'email'); } }).catch(() => {}); }, []);
+  // Email code (MojoAuth): one flow for both signing in and creating an account.
+  const [eSent, setESent] = useState(false); const [eCode, setECode] = useState(''); const [eDemo, setEDemo] = useState(''); const [eTicket, setETicket] = useState('');
   const [mode, setMode] = useState<Mode>('login');
   const [mobile, setMobile] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('');
   const [sent, setSent] = useState(false); const [demoCode, setDemoCode] = useState(''); const [needName, setNeedName] = useState(false);
@@ -33,6 +36,17 @@ export default function Login() {
     if (r?.newUser) { setNeedName(true); return; }   // right code, new number: ask for a name, then send the same code again
     await done();
   }); };
+  const sendEmailCode = (e?: React.FormEvent) => { e?.preventDefault(); run(async () => {
+    const r = await api('/auth/email-otp/request', { method: 'POST', body: JSON.stringify({ email }) });
+    setESent(true); setECode(''); if (r.demoMode) setEDemo(r.demoCode); else setInfo('We sent a code to your email. It can take a minute; check spam too.');
+  }); };
+  const verifyEmailCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
+    const body = eTicket ? { email, ticket: eTicket, fullName: name.trim(), themePreference: theme } : { email, code: eCode };
+    const r = await api('/auth/email-otp/verify', { method: 'POST', body: JSON.stringify(body) });
+    if (r?.newUser) { setETicket(r.ticket); return; }   // right code, new email: ask for a name
+    await done();
+  }); };
+  const resetEmailCode = () => { setESent(false); setECode(''); setEDemo(''); setETicket(''); setInfo(''); setError(''); };
   const submitEmail = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
     if (mode === 'forgot') { const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) }); setInfo(r.message); return; }
     if (mode === 'register') await api('/auth/register', { method: 'POST', body: JSON.stringify({ fullName: name, email, password, themePreference: theme }) });
@@ -40,16 +54,42 @@ export default function Login() {
     await done();
   }); };
 
+  const tabs = ([...(otpOk ? ['otp'] : []), ...(eotpOk ? ['eotp'] : []), 'email'] as Tab[]);
+
   return (
     <div className="mx-auto max-w-sm">
       <div className="card p-5">
         {current && <div className="mb-4 rounded border border-accent/40 bg-accent/10 p-3 text-sm" data-testid="signed-in-as"><p>You are already signed in as <b>{current.fullName}</b>. Logging in below replaces that sign-in.</p><button type="button" className="mt-1 font-semibold text-brand underline" onClick={() => logout()}>Log out first</button></div>}
         <h1 className="text-lg font-bold">{mode === 'register' ? 'Create your account' : mode === 'forgot' ? 'Reset password' : 'Login or sign up'}</h1>
-        <div className="mt-4 grid grid-cols-2 rounded border border-line text-sm font-semibold" role="tablist">
-          {((otpOk ? ['otp', 'email'] : ['email']) as Tab[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); setMode('login'); }} className={`h-9 ${tab === t ? 'bg-brand text-white' : 'text-charcoal'}`}>{t === 'otp' ? 'Mobile OTP' : 'Email'}</button>)}
+        <div className={`mt-4 grid rounded border border-line text-sm font-semibold ${tabs.length === 3 ? 'grid-cols-3' : tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`} role="tablist">
+          {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); setInfo(''); setMode('login'); }} className={`h-9 ${tab === t ? 'bg-brand text-white' : 'text-charcoal'}`}>{t === 'otp' ? 'Mobile OTP' : t === 'eotp' ? 'Email OTP' : 'Password'}</button>)}
         </div>
 
-        {tab === 'otp' ? (
+        {tab === 'eotp' ? (
+          !eSent ? (
+            <form onSubmit={sendEmailCode} className="mt-4 space-y-3">
+              <div><label htmlFor="eo-email" className="text-sm font-medium">Email</label><input id="eo-email" type="email" className="input mt-1" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></div>
+              <button className="btn-primary w-full" disabled={busy || !/^\S+@\S+\.\S+$/.test(email)}>Send code</button>
+              <p className="text-xs text-muted">New here? Enter your email and we will create your account after you confirm the code.</p>
+            </form>
+          ) : (
+            <form onSubmit={verifyEmailCode} className="mt-4 space-y-3">
+              {eDemo && <p className="rounded border border-accent/40 bg-accent/10 p-2 text-xs"><b>Demo mode:</b> no email provider is connected. Your code is <b className="tracking-widest">{eDemo}</b>.</p>}
+              {!eTicket ? (
+                <div><label htmlFor="eo-code" className="text-sm font-medium">Code sent to {email}</label><input id="eo-code" className="input mt-1 tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={eCode} onChange={(e) => setECode(e.target.value.replace(/[^0-9A-Za-z]/g, ''))} autoFocus /></div>
+              ) : (
+                <>
+                  <p className="rounded border border-brand/30 bg-brand-mint p-2 text-sm">Welcome to TRYMED! This email is new here, so tell us who we are serving.</p>
+                  <div><label htmlFor="eo-name" className="text-sm font-medium">Your name <span className="text-danger">*</span></label><input id="eo-name" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus required minLength={2} maxLength={120} /></div>
+                  <ThemeChoice value={theme} onChange={setTheme} name="theme-eotp" />
+                </>
+              )}
+              <button className="btn-primary w-full" disabled={busy || (!eTicket && eCode.length < 4) || (!!eTicket && name.trim().length < 2)}>{eTicket ? 'Create my account' : 'Verify and continue'}</button>
+              {!eTicket && <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => sendEmailCode()}>Send a new code</button>}
+              <button type="button" className="btn-ghost w-full" onClick={resetEmailCode}>Change email</button>
+            </form>
+          )
+        ) : tab === 'otp' ? (
           !sent ? (
             <form onSubmit={sendOtp} className="mt-4 space-y-3">
               <div><label htmlFor="mobile" className="text-sm font-medium">Mobile number</label>

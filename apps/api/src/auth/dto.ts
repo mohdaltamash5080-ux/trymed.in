@@ -51,3 +51,22 @@ export function normaliseMobile(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(-10);
   return `+91${digits}`;
 }
+
+export class EmailOtpRequestDto {
+  @IsEmail() @MaxLength(254)
+  email: string;
+}
+
+export class EmailOtpVerifyDto extends EmailOtpRequestDto {
+  @IsOptional() @Length(4, 8) @Matches(/^[0-9A-Za-z]{4,8}$/)
+  code?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  fullName?: string;
+
+  @IsOptional() @IsIn(THEMES as unknown as string[])
+  themePreference?: Theme;
+
+  @IsOptional() @IsString() @Length(48, 48) @Matches(/^[0-9a-f]{48}$/)
+  ticket?: string;   // given after a correct code for an email with no account yet
+}

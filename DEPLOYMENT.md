@@ -131,3 +131,14 @@ The API image contains `db/data/indian_medicine_data.csv.gz` (MIT licence, attri
 
 ### Creating or recovering the super admin without a shell (free Render plan)
 In the API service's Environment settings, add `CREATE_ADMIN=1`, `ADMIN_EMAIL`, `ADMIN_NAME` and `ADMIN_PASSWORD` (12+ characters), then save. On start the API creates a super admin only if none exists and the email is free. Afterwards delete all four variables so the password does not stay stored.
+
+
+## Email OTP (MojoAuth)
+
+The "Email OTP" tab on the login page sends a code to the person's email and signs them in, or creates a customer account for a new email. MojoAuth sends the email and checks the code; TRYMED never sees or stores the code.
+
+1. Create a MojoAuth account and an application, and copy its API key.
+2. On Render, open the API service, Environment, and add `MOJOAUTH_API_KEY` with that key. Saving restarts the API. Never paste the key in chat or commit it.
+3. Optional: `EMAIL_OTP_MAX_PER_HOUR` (default 100) caps codes per hour across all users to protect the MojoAuth quota.
+
+Until the key is set the tab is hidden. Administrator accounts cannot use email codes; they sign in with a password and an authenticator code. Each email can request 3 codes in 10 minutes and has 5 wrong tries per code.
