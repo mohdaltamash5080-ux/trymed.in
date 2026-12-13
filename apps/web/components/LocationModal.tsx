@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Crosshair, MapPin, X } from 'lucide-react';
 import { useLocation } from '@/lib/location';
 import { api } from '@/lib/api';
-import { MAPS_KEY } from '@/lib/maps';
+import { loadMaps, MAPS_KEY, parsePlace } from '@/lib/maps';
 import { MapPicker } from './MapPicker';
 
 export function LocationModal() {
@@ -18,7 +18,17 @@ export function LocationModal() {
     if (!navigator.geolocation) return setError('Your browser does not support location detection. Enter a PIN code instead.');
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
-      (p) => { setBusy(false); setLoc({ label: 'Current location', lat: p.coords.latitude, lng: p.coords.longitude }); },
+      async (p) => {
+        const lat = p.coords.latitude, lng = p.coords.longitude; let label = 'Current location';
+        if (MAPS_KEY) {   // turn the position into an area name such as "Shaheen Bagh"; if this fails the position is still used
+          try {
+            const g = await loadMaps(); const { Geocoder } = await g.maps.importLibrary('geocoding');
+            const res = await new Geocoder().geocode({ location: { lat, lng } });
+            const r = res.results?.[0]; if (r) { const pl = parsePlace(lat, lng, r); label = pl.locality || pl.line.split(',')[0] || label; }
+          } catch { /* keep the generic label */ }
+        }
+        setBusy(false); setLoc({ label, lat, lng });
+      },
       () => { setBusy(false); setError('Location permission was denied. Enter your PIN code instead.'); },
       { enableHighAccuracy: true, timeout: 10000 },
     );
