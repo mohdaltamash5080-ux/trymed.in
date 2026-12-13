@@ -25,7 +25,7 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
       const res = await new Geocoder().geocode({ location: { lat, lng } });
       if (seq !== geocodeSeq.current) return;           // a newer drag already replaced this one
       const r = res.results?.[0]; setPlace(r ? parsePlace(lat, lng, r) : { lat, lng, formatted: '', line: '', locality: '', pincode: '' });
-    } catch { if (seq === geocodeSeq.current) setPlace({ lat, lng, formatted: '', line: '', locality: '', pincode: '' }); }
+    } catch (e: any) { console.warn('Address lookup failed', e?.message || e); if (seq === geocodeSeq.current) setPlace({ lat, lng, formatted: '', line: '', locality: '', pincode: '' }); }
     finally { if (seq === geocodeSeq.current) setResolving(false); }
   }, []);
 
@@ -51,7 +51,7 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
         const { AutocompleteSuggestion } = gm.current.places; const c = map.current?.getCenter();
         const r = await AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: q.trim(), includedRegionCodes: ['in'], sessionToken: token.current, ...(c ? { locationBias: { center: { lat: c.lat(), lng: c.lng() }, radius: 30000 } } : {}) });
         setSugg((r.suggestions ?? []).filter((s: any) => s.placePrediction).slice(0, 6).map((s: any) => ({ id: s.placePrediction.placeId, main: s.placePrediction.mainText?.text ?? s.placePrediction.text?.text, secondary: s.placePrediction.secondaryText?.text ?? '', ref: s.placePrediction })));
-      } catch { setSugg([]); }
+      } catch (e: any) { setSugg([]); console.warn('Address search failed', e?.message || e); setError('Address search is not working right now. You can still move the map so the pin is on your doorstep.'); }
     }, 300);
     return () => clearTimeout(t);
   }, [q, status]);
