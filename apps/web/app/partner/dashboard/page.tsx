@@ -74,7 +74,7 @@ export default function Dashboard() {
           <p className="mt-2 text-xs text-muted">Revenue, earnings and settlements appear here once payments are released. Prescription review and callbacks are for registered pharmacists only.</p>
         </section>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 md:hidden">
         <Link href="/partner/inventory" className="btn-primary"><Package size={16} /> Inventory</Link>
         {approved && <Link href="/partner/store" className="btn-outline">Timings and delivery area</Link>}
         {approved && <><Link href="/partner/orders" className="btn-outline">Orders</Link><Link href="/partner/prescriptions" className="btn-outline">Prescriptions</Link><Link href="/partner/callbacks" className="btn-outline">Callback requests</Link><Link href="/partner/settlements" className="btn-outline">Settlements</Link></>}
