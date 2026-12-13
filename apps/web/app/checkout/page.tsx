@@ -46,7 +46,8 @@ function Checkout() {
     api(`/orders/slots?pharmacyId=${schedPharmacy}`).then((r) => { setSlotDays(r.days); setDayIdx((i) => (r.days[i]?.slots.length ? i : Math.max(0, r.days.findIndex((d: any) => d.slots.length)))); }).catch((e) => setError(e.message));
   }, [when, schedPharmacy]);
   const scheduledFor = when === 'later' && slot ? slot : undefined;
-  const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor]);
+  // Delivered as soon as possible: the order goes to the pharmacy with the shortest delivery time, not necessarily the one the items were added from.
+  const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}), ...(!quotationId && !scheduledFor ? { nearest: true } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor]);
   useEffect(() => {
     if (!addressId || (!quotationId && !lines.length)) { setPreview(null); return; }
     let off = false; setError('');
@@ -57,7 +58,7 @@ function Checkout() {
   const place = async () => {
     setBusy(true); setError('');
     try {
-      const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...payload, idempotencyKey: key, expectedDeliveryFeePaise: preview?.deliveryFeePaise }) });
+      const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...payload, idempotencyKey: key, expectedDeliveryFeePaise: preview?.deliveryFeePaise, ...(preview?.store ? { expectedItemsTotalPaise: preview.itemsTotalPaise } : {}) }) });
       if (pharmacyId) clearPharmacy(pharmacyId);
       if (o.payment) { try { sessionStorage.setItem(`pay:${o.id}`, JSON.stringify(o.payment)); } catch {} router.push(`/orders/${o.id}/pay`); }
       else router.push(`/orders/${o.id}?placed=1`);
@@ -121,6 +122,12 @@ function Checkout() {
         <h2 className="font-bold">Order summary</h2>
         {!preview ? <p className="mt-2 text-sm text-muted">{addressId ? (error ? '' : 'Checking availability…') : 'Choose an address to see your total.'}</p> : (
           <>
+            {preview.store && (
+              <div className="mt-2 rounded border border-brand/30 bg-mint p-3 text-sm" data-testid="nearest-store">
+                <p className="font-semibold text-brand-dark">Your order goes to {preview.store.name}</p>
+                <p className="text-xs">{preview.store.locality ? preview.store.locality + ' · ' : ''}{preview.store.distanceMeters < 1000 ? `${preview.store.distanceMeters} m` : `${(preview.store.distanceMeters / 1000).toFixed(1)} km`} from you · about {preview.store.etaMinutes} min</p>
+                <p className="mt-1 text-xs text-muted">It is the pharmacy that can reach you soonest with all your items. If it does not accept within {preview.store.offerSeconds} seconds, your order moves to the next nearest pharmacy. You pay no more than the total shown here.</p>
+              </div>)}
             <ul className="mt-2 space-y-1 text-sm">{preview.items.map((i: any, n: number) => <li key={n} className="flex justify-between gap-2"><span className="truncate">{i.name} × {i.quantity}</span><span>{rupees(i.unitPricePaise * i.quantity)}</span></li>)}</ul>
             {preview.demandLevel && preview.demandLevel !== 'normal' && (
               <p role="status" className="mt-3 rounded border border-accent/40 bg-accent/10 p-2 text-xs text-charcoal">

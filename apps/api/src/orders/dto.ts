@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class CartLineDto {
   @IsUUID() medicineId: string;
@@ -14,6 +14,8 @@ export class CheckoutDto {
   @IsIn(['cod', 'online']) paymentMethod: string;
   @IsOptional() @IsString() @MaxLength(64) idempotencyKey?: string;
   @IsOptional() @IsISO8601() scheduledFor?: string;       // start of a delivery window from GET /orders/slots; omitted = as soon as possible
+  @IsOptional() @IsBoolean() nearest?: boolean;           // send the order to the pharmacy with the shortest delivery time instead of a chosen one (cart orders delivered as soon as possible)
+  @IsOptional() @IsInt() @Min(0) expectedItemsTotalPaise?: number;    // the item total the customer saw; with nearest dispatch the order is refused if the prices changed
   @IsOptional() @IsInt() @Min(0) expectedDeliveryFeePaise?: number;   // the fee the customer saw; the order is refused if it changed
 }
 

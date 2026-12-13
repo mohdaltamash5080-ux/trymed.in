@@ -3,6 +3,7 @@ import './globals.css';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { LocationModal } from '@/components/LocationModal';
+import { NearestStorePopup } from '@/components/NearestStorePopup';
 import { LocationProvider } from '@/lib/location';
 import { CartProvider } from '@/lib/cart';
 import { AuthProvider } from '@/lib/auth';
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">Skip to content</a>
           <Header />
           <LocationModal />
+          <NearestStorePopup />
           <main id="main" className="mx-auto max-w-7xl px-4 py-5">{children}</main>
           <Footer />
           <BottomNav />

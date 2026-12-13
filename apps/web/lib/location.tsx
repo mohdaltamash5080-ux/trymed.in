@@ -7,6 +7,8 @@ export interface Loc { label: string; lat: number; lng: number }
 interface Ctx {
   loc: Loc | null; nearby: NearbyResult | null; loading: boolean; modalOpen: boolean;
   setModalOpen(v: boolean): void; setLoc(l: Loc): void; etaMinutes: number | null;
+  /** True right after the customer picked a location, until the nearest-pharmacy popup is closed. */
+  announce: boolean; dismissAnnounce(): void; nearbyFor: string | null;
 }
 const LocationCtx = createContext<Ctx>(null as any);
 export const useLocation = () => useContext(LocationCtx);
@@ -19,6 +21,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [nearby, setNearby] = useState<NearbyResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [announce, setAnnounce] = useState(false); const [nearbyFor, setNearbyFor] = useState<string | null>(null);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -31,14 +34,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     setLoading(true);
     api<NearbyResult>(`/pharmacies/nearby?lat=${loc.lat}&lng=${loc.lng}`)
-      .then((r) => !cancelled && setNearby(r))
+      .then((r) => { if (!cancelled) { setNearby(r); setNearbyFor(`${loc.lat},${loc.lng}`); } })
       .catch(() => !cancelled && setNearby({ serviceable: false, message: 'Could not check pharmacies right now. Please try again.', pharmacies: [] }))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
   }, [loc]);
 
   const setLoc = useCallback((l: Loc) => {
-    setLocState(l);
+    setLocState(l); setAnnounce(true);
     try { localStorage.setItem(KEY, JSON.stringify(l)); } catch {}
     setModalOpen(false);
   }, []);
@@ -46,5 +49,5 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const open = nearby?.pharmacies.filter((p) => p.openNow) ?? [];
   const etaMinutes = nearby?.serviceable && open.length ? Math.min(...open.map((p) => p.estimatedDeliveryMinutes)) : null;
 
-  return <LocationCtx.Provider value={{ loc, nearby, loading, modalOpen, setModalOpen, setLoc, etaMinutes }}>{children}</LocationCtx.Provider>;
+  return <LocationCtx.Provider value={{ loc, nearby, loading, modalOpen, setModalOpen, setLoc, etaMinutes, announce, dismissAnnounce: () => setAnnounce(false), nearbyFor }}>{children}</LocationCtx.Provider>;
 }

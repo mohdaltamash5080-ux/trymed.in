@@ -15,7 +15,10 @@ function Detail() {
   const { id } = useParams<{ id: string }>(); const placed = useSearchParams().get('placed');
   const [o, setO] = useState<any>(null); const [error, setError] = useState(''); const [note, setNote] = useState(''); const cart = useCart(); const router = useRouter();
   const load = useCallback(() => api(`/orders/${id}`).then(setO).catch((e) => setError(e.message)), [id]);
-  useEffect(() => { if (user) { load(); const t = setInterval(load, 20000); return () => clearInterval(t); } }, [user, load]);
+  const waitingOffer = o?.status === 'placed' && o?.dispatchMode === 'nearest';
+  useEffect(() => { if (user) { load(); const t = setInterval(load, waitingOffer ? 4000 : 20000); return () => clearInterval(t); } }, [user, load, waitingOffer]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!waitingOffer) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [waitingOffer]);
   const cancel = async () => { if (!confirm(['packing', 'ready_for_pickup', 'delivery_assigned'].includes(o.status) ? 'The pharmacy has already started on this order. Cancel it anyway?' : 'Cancel this order?')) return; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({}) }); load(); } catch (e: any) { setError(e.message); } };
 
   const again = async () => {
@@ -49,6 +52,9 @@ function Detail() {
           : cancelled ? <p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p> : (
           <ol className="space-y-2.5">{steps.map((s) => { const done = reached.has(s); const h = o.history.find((x: any) => x.status === s); return (
             <li key={s} className={`flex items-start gap-2.5 text-sm ${done ? '' : 'text-muted'}`}>{done ? <CheckCircle2 size={18} className="mt-0.5 text-brand" /> : <Circle size={18} className="mt-0.5" />}<span><b>{ORDER_STATUS[s]}</b>{h && <span className="ml-2 text-xs text-muted">{dateTime(h.createdAt)}</span>}</span></li>); })}</ol>)}
+        {waitingOffer && (() => { const left = Math.max(0, Math.ceil((new Date(o.offerExpiresAt).getTime() - now) / 1000)); return (
+          <p role="status" className="mt-3 rounded border border-accent/40 bg-accent/10 p-2.5 text-sm" data-testid="offer-wait">Waiting for <b>{o.pharmacyName}</b> to accept{left > 0 ? ` (${left} s)` : ''}. If they do not, your order moves to the next nearest pharmacy automatically.</p>); })()}
+        {o.dispatchMode === 'nearest' && o.history.some((h: any) => /Sent to/.test(h.note ?? '')) && <ul className="mt-3 space-y-1 text-xs text-muted">{o.history.filter((h: any) => /Sent to/.test(h.note ?? '')).map((h: any, n: number) => <li key={n}>{dateTime(h.createdAt)}: {h.note}</li>)}</ul>}
         {!cancelled && !refunding && !failed && !['awaiting_payment', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status) && <p className="mt-3 text-xs text-muted">No delivery estimate is shown until a delivery partner is assigned.</p>}
       </section>
       {['delivery_assigned', 'picked_up', 'out_for_delivery'].includes(o.status) && <OrderTracking orderId={id} onStatus={load} />}

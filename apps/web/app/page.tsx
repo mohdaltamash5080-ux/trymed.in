@@ -20,7 +20,7 @@ export default function Home() {
   useEffect(() => { api<Category[]>('/categories').then(setCats).catch(() => setCats([])); }, []);
   useEffect(() => { try { setRecent(JSON.parse(localStorage.getItem('trymed.viewed') || '[]')); } catch {} }, []);
 
-  const open = nearby?.pharmacies ? [...nearby.pharmacies].sort((x, y) => Number(y.openNow) - Number(x.openNow) || x.distanceMeters - y.distanceMeters).slice(0, 3) : [];
+  const open = nearby?.pharmacies ? nearby.pharmacies.slice(0, 3) : []; // the server already lists open pharmacies first, fastest delivery first
 
   return (
     <>

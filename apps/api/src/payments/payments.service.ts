@@ -3,12 +3,13 @@ import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
 import { releaseStock } from '../orders/stock';
 import { GatewayOrder, GatewayService } from './gateway.service';
+import { DispatchService } from '../common/dispatch';
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Payments');
   private timer?: NodeJS.Timeout;
-  constructor(private readonly db: DbService, readonly gateway: GatewayService) {}
+  constructor(private readonly db: DbService, readonly gateway: GatewayService, private readonly dispatch: DispatchService) {}
 
   onModuleInit() { this.timer = setInterval(() => this.expireUnpaid().catch(() => {}), 60_000); this.timer.unref(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -48,6 +49,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   /** Idempotent. If the order was already cancelled/expired when the money arrives, the payment is refunded automatically. */
   async markPaid(orderId: string, providerOrderId: string, providerPaymentId: string, method: string | null, amountPaise?: number) {
+    let placed: { pharmacyId: string; number: string } | null = null;
     const refundId = await this.db.tx(async (c) => {
       const o = (await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [orderId])).rows[0];
       const p = (await c.query(`SELECT * FROM payments WHERE order_id=$1 AND provider_order_id=$2 FOR UPDATE`, [orderId, providerOrderId])).rows[0];
@@ -58,6 +60,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (o.status === 'awaiting_payment') {
         await c.query(`UPDATE orders SET status='placed', payment_status='paid', payment_expires_at=NULL WHERE id=$1`, [o.id]);
         await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,'placed','Payment received. Order placed')`, [o.id]);
+        placed = { pharmacyId: o.pharmacy_id, number: o.order_number };
         return null;
       }
       // Order is no longer payable (expired or cancelled): give the money back.
@@ -65,6 +68,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return this.refundOrder(c, o.id, 'Payment received after the order was cancelled', null);
     });
     if (refundId) await this.dispatchRefund(refundId);
+    if (placed) await this.dispatch.notifyPharmacy((placed as any).pharmacyId, orderId, (placed as any).number).catch(() => {});
     return { ok: true };
   }
 

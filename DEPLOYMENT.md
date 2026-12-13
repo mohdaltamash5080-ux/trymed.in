@@ -89,6 +89,10 @@ The pin-on-map location picker (header location, checkout address, pharmacy regi
 3. Create an API key and restrict it: **HTTP referrers** = `https://trymed.in/*`, `https://www.trymed.in/*`, `https://trymed.vercel.app/*`; **API restrictions** = the three APIs above. Set a daily quota/budget alert.
 4. Add the key to Vercel as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (production and preview) and redeploy. The key is public in the browser by design, so the referrer restriction is what protects it.
 
+### Delivery time from Google (nearest-pharmacy dispatch)
+
+The server ranks pharmacies by road time using Google's **Routes API**. In the same Google Cloud project: enable **Routes API**, create a second key (not the browser key), restrict it to the Routes API, and add it on Render as `GOOGLE_MAPS_SERVER_KEY`. Google bills per route element; results are cached for 10 minutes per customer location and at most 8 pharmacies are asked per request. Without the key everything still works using straight-line estimates, shown as "estimate".
+
 
 ## Mobile OTP by SMS
 

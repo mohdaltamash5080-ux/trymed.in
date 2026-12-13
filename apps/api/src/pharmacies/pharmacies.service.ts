@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { DemandService } from '../settings/settings.service';
-import { estimateDeliveryMinutes, hoursToday, isOpenWithHours } from '../common/eligibility';
+import { hoursToday, isOpenWithHours } from '../common/eligibility';
+import { estimateSeconds, etaMinutes, RoutingService } from '../common/dispatch';
 
 export interface NearbyResult {
   serviceable: boolean;
@@ -11,7 +12,7 @@ export interface NearbyResult {
 
 @Injectable()
 export class PharmaciesService {
-  constructor(private readonly db: DbService, private readonly demand: DemandService) {}
+  constructor(private readonly db: DbService, private readonly demand: DemandService, private readonly routing: RoutingService) {}
 
   async nearby(lat: number, lng: number, limit = 12): Promise<NearbyResult> {
     // Only approved, order-accepting pharmacies whose own coverage radius includes the point.
@@ -19,7 +20,7 @@ export class PharmaciesService {
       `SELECT p.id, p.name, p.locality, p.pincode, p.photo_url, p.is_demo,
               p.opens_at::text AS opens_at, p.closes_at::text AS closes_at, p.weekly_hours, p.special_days,
               p.pharmacist_available, p.open_order_count, p.avg_prep_minutes,
-              p.delivery_radius_m,
+              p.delivery_radius_m, ST_Y(p.location::geometry) AS plat, ST_X(p.location::geometry) AS plng,
               ST_Distance(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography)::int AS distance_m
          FROM pharmacies p
         WHERE p.verification_status = 'approved'
@@ -32,23 +33,28 @@ export class PharmaciesService {
     );
 
     const extra = (await this.demand.current()).extraMinutes;
+    // Open pharmacies are ranked by how soon the order would reach the customer (road time when Google is set up, otherwise straight-line).
+    const openRows = rows.filter((r) => isOpenWithHours(hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days))).slice(0, 8);
+    const legs = await this.routing.legs({ lat, lng }, openRows.map((r) => ({ id: r.id, lat: Number(r.plat), lng: Number(r.plng), distanceM: r.distance_m })));
     const pharmacies = rows.map((r) => ({
       id: r.id,
       name: r.name,
       locality: r.locality,
       pincode: r.pincode,
       photoUrl: r.photo_url,
-      distanceMeters: r.distance_m,
+      distanceMeters: legs.get(r.id)?.distanceM ?? r.distance_m,
       opensAt: hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).from,
       closesAt: hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).to,
       openNow: isOpenWithHours(hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days)),
       closedToday: !hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days).open,
       pharmacistAvailable: r.pharmacist_available,
-      estimatedDeliveryMinutes: estimateDeliveryMinutes(r) + extra,
+      estimatedDeliveryMinutes: etaMinutes(legs.get(r.id)?.seconds ?? estimateSeconds(r.distance_m), r.avg_prep_minutes, r.open_order_count) + extra,
+      etaSource: legs.get(r.id)?.source ?? 'estimate',
       isDemo: r.is_demo,
       rating: null, // no genuine ratings exist yet; never fabricated
     }));
 
+    pharmacies.sort((a, b) => Number(b.openNow) - Number(a.openNow) || (a.openNow ? a.estimatedDeliveryMinutes - b.estimatedDeliveryMinutes : a.distanceMeters - b.distanceMeters));
     const open = pharmacies.filter((p) => p.openNow);
     if (open.length === 0) {
       return {
