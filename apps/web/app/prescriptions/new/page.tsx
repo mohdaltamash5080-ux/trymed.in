@@ -16,13 +16,14 @@ export default function NewPrescription() {
   const [patientId, setPatientId] = useState(''); const [newName, setNewName] = useState(''); const [pharmacyId, setPharmacyId] = useState('');
   const [instructions, setInstructions] = useState(''); const [consent, setConsent] = useState(false);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const eligible = (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable);
+  const eligible = (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable && p.openNow);
   const { clearRx } = useCart();
   const [fromCart, setFromCart] = useState<string | null>(null);
-  useEffect(() => { if (fromCart && !pharmacyId && eligible.some((p) => p.id === fromCart)) setPharmacyId(fromCart); }, [fromCart, eligible.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The prescription always goes to the nearest open pharmacy with a pharmacist on duty; the customer does not pick.
+  useEffect(() => { setPharmacyId(eligible[0]?.id ?? ''); }, [eligible[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from checkout: list the medicines in the note and pre-select the cart's pharmacy.
   useEffect(() => { const sp = new URLSearchParams(window.location.search); if (sp.get('from') !== 'cart') return; const ph = sp.get('pharmacy'); const meds = sp.get('meds'); if (ph) setFromCart(ph); if (meds) setInstructions(`Please quote these medicines: ${meds}`.slice(0, 500)); }, []);
-  const chosen = eligible.find((p) => p.id === pharmacyId);
+  const chosen = eligible[0];
 
   useEffect(() => { if (user) api<any[]>('/patients').then(setPatients).catch(() => {}); }, [user]);
   const previews = files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null));
@@ -43,7 +44,7 @@ export default function NewPrescription() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
     if (!files.length) return setError('Add at least one prescription image or PDF.');
-    if (!pharmacyId) return setError('Choose a pharmacy to review your prescription.');
+    if (!pharmacyId) return setError('Select your delivery location so we can find the nearest pharmacy.');
     if (!consent) return setError('Please give consent to share this prescription with the selected pharmacy.');
     setBusy(true);
     const fd = new FormData();
@@ -54,7 +55,7 @@ export default function NewPrescription() {
       const res = await fetch('/api/prescriptions', { method: 'POST', body: fd, credentials: 'include' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(Array.isArray(body.message) ? body.message.join('. ') : body.message || 'Upload failed');
-      if (fromCart && fromCart === pharmacyId) clearRx(fromCart); // the prescription now carries these requests
+      if (fromCart) clearRx(fromCart); // the prescription now carries these requests
       router.push(`/prescriptions/${body.id}`);
     } catch (err: any) { setError(err.message); setBusy(false); }
   };
@@ -86,14 +87,12 @@ export default function NewPrescription() {
         <textarea id="ins" className="input mt-1 h-20 py-2" maxLength={500} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="e.g. Please confirm the strength of the second medicine" />
       </section>
       <section className="card p-4">
-        <h2 className="font-bold">3. Choose a pharmacy</h2>
-        <p className="text-xs text-muted">Your prescription is shared only with the one pharmacy you choose.</p>
+        <h2 className="font-bold">3. Where it goes</h2>
+        <p className="text-xs text-muted">Your prescription goes to the nearest open pharmacy with a pharmacist on duty. It is shared only with that one pharmacy.</p>
         {!loc ? <button type="button" className="btn-primary mt-2" onClick={() => setModalOpen(true)}>Select delivery location</button>
           : !nearby ? <div className="skeleton mt-2 h-14" />
-          : eligible.length === 0 ? <p className="mt-2 text-sm text-muted">{nearby.message ?? 'No pharmacy with a pharmacist on duty can deliver to you right now.'}</p>
-          : <ul className="mt-2 space-y-2">{eligible.map((p) => (
-            <li key={p.id}><label className={`card flex cursor-pointer items-start gap-3 p-3 ${pharmacyId === p.id ? 'border-brand' : ''}`}><input type="radio" name="ph" className="mt-1" checked={pharmacyId === p.id} onChange={() => setPharmacyId(p.id)} />
-              <span className="text-sm"><b>{p.name}</b>{p.isDemo && <span className="ml-1.5 text-[11px] text-muted">demo</span>}<br /><span className="text-xs text-muted">{p.locality} · {distance(p.distanceMeters)} · {p.openNow ? 'Open now' : `Opens ${p.opensAt}`}</span></span></label></li>))}</ul>}
+          : !chosen ? <p className="mt-2 text-sm text-muted">{nearby.message ?? 'No pharmacy with a pharmacist on duty can deliver to you right now.'}</p>
+          : <div className="card mt-2 p-3" data-testid="rx-pharmacy"><p className="text-xs text-muted">Nearest pharmacy</p><p className="font-semibold">{chosen.name}{chosen.isDemo && <span className="ml-1.5 text-[11px] font-normal text-muted">demo</span>}</p><p className="text-xs text-muted">{chosen.locality} · {distance(chosen.distanceMeters)} away</p></div>}
         <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>I consent to share this prescription and the patient's name with <b>{chosen?.name ?? 'the selected pharmacy'}</b> so its registered pharmacist can review it. It will not be shared with any other pharmacy.</span></label>
       </section>
