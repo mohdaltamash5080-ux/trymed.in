@@ -9,10 +9,11 @@ import { useLocation } from '@/lib/location';
 import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
 import { Bell } from './Bell';
+import { useBump } from './motion';
 
 export function Header() {
   const { loc, setModalOpen, etaMinutes, loading } = useLocation();
-  const { count } = useCart();
+  const { count } = useCart(); const bump = useBump(count);
   const { user } = useAuth();
   const pathname = usePathname();
   const staffArea = pathname.startsWith('/partner/') || pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/delivery');
@@ -57,8 +58,8 @@ export function Header() {
           <Bell />
           <ThemeToggle />
           <Link href="/cart" className="btn-primary relative !px-3" aria-label={`Cart, ${count} items`}>
-            <ShoppingCart size={18} /><span className="hidden sm:inline">Cart</span>
-            {count > 0 && <span className="ml-0.5 rounded bg-white px-1.5 text-xs font-bold text-brand">{count}</span>}
+            <ShoppingCart size={18} className={bump ? 'bump' : ''} /><span className="hidden sm:inline">Cart</span>
+            {count > 0 && <span key={count} className={`ml-0.5 rounded bg-white px-1.5 text-xs font-bold text-brand ${bump ? 'ok-pop' : ''}`}>{count}</span>}
           </Link>
         </nav>
       </div>

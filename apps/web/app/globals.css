@@ -27,7 +27,8 @@
   .input { @apply h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-charcoal placeholder:text-muted transition focus:border-brand focus:ring-2 focus:ring-brand/15; }
   .section-title { @apply text-lg font-bold sm:text-xl; }
   .see-all { @apply text-sm font-semibold text-brand hover:underline; }
-  .skeleton { @apply animate-pulse rounded bg-black/[0.06]; }
+  .skeleton { @apply relative overflow-hidden rounded bg-black/[0.06]; }
+  .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent); animation: shimmer 1.4s ease-in-out infinite; }
 }
 
 /* ---------- Dark theme ----------
@@ -98,3 +99,56 @@ html.no-splash .splash { display: none; }
 .push-ring { animation: push-ring .9s ease-out 2; }
 .push-ring-bell { transform-origin: 50% 12%; animation: push-bell .7s ease-in-out 1; }
 @media (prefers-reduced-motion: reduce) { .push-ring, .push-ring-bell { animation: none; } }
+
+/* ---------- Small motion used across the app. Each one answers an action or marks a real change. ---------- */
+@keyframes shimmer { to { transform: translateX(100%); } }
+.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08), transparent); }
+/* 1. Add to cart: a check flashes over the stepper, the cart icon bumps */
+@keyframes added-flash { 0% { opacity: 0; transform: scale(.85); } 15% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+.added-flash { animation: added-flash 1s ease-out both; }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.28) rotate(-6deg); } 70% { transform: scale(.94); } 100% { transform: scale(1); } }
+.bump { animation: bump .45s ease-out; }
+/* 2. Order progress: the green line fills, the current step pulses, a scooter rides while out for delivery */
+@keyframes seg-fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.seg-fill { transform-origin: top; animation: seg-fill .45s ease-out calc(var(--i, 0) * 110ms) both; }
+@keyframes step-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.step-pop { animation: step-pop .4s ease-out calc(var(--i, 0) * 110ms) both; }
+@keyframes step-pulse { 0% { box-shadow: 0 0 0 0 rgb(20 108 67 / .45); } 100% { box-shadow: 0 0 0 9px rgb(20 108 67 / 0); } }
+.step-pulse { animation: step-pulse 1.6s ease-out infinite; }
+@keyframes ride { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: calc(100% - 14px); opacity: 0; } }
+.ride { position: absolute; left: 50%; margin-left: -9px; animation: ride 2.2s ease-in-out infinite; }
+/* 3. Order placed: circle and tick draw themselves */
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.draw-circle { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .55s ease-out .05s forwards; }
+.draw-tick { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .35s ease-out .5s forwards; }
+@keyframes ok-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.ok-pop { animation: ok-pop .35s cubic-bezier(.2,.9,.3,1.3) both; }
+/* 4. Prescription status chip changes colour with a short swap */
+@keyframes chip-swap { from { opacity: 0; transform: translateY(-5px) scale(.92); } to { opacity: 1; transform: none; } }
+.chip-swap { animation: chip-swap .35s ease-out both; }
+/* 5. Open now dot */
+@keyframes live-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(2.6); opacity: 0; } }
+.live-dot { position: relative; }
+.live-dot::before { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: inherit; animation: live-ring 1.8s ease-out infinite; }
+/* 7. Cart rows leave by collapsing */
+.row-out { overflow: hidden; animation: row-out .24s ease-in forwards; }
+@keyframes row-out { to { opacity: 0; transform: translateX(24px); max-height: 0; padding-top: 0; padding-bottom: 0; } }
+/* 8. Tabs */
+.tab-icon { transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+.tab-on .tab-icon { transform: translateY(-2px) scale(1.12); }
+.tab-bar { transform: scaleX(0); transition: transform .25s ease; }
+.tab-on .tab-bar { transform: scaleX(1); }
+/* 9. New order card slides in and its highlight fades */
+@keyframes slide-top { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+@keyframes flash-bg { from { background-color: rgb(232 139 50 / .28); } to { background-color: transparent; } }
+.new-order { animation: slide-top .4s ease-out both, flash-bg 2.6s ease-out .2s both; }
+/* 10. Go online strip opens downwards */
+.strip { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+.strip.open { grid-template-rows: 1fr; }
+.strip > div { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after, .added-flash, .bump, .seg-fill, .step-pop, .step-pulse, .ride, .draw-circle, .draw-tick, .ok-pop, .chip-swap, .live-dot::before, .row-out, .new-order { animation: none; }
+  .draw-circle, .draw-tick { stroke-dashoffset: 0; }
+  .tab-icon, .tab-bar, .strip { transition: none; }
+  .row-out { opacity: 0; }
+}

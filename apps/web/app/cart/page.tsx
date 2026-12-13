@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { FileText, MapPin, Pill, Plus, Trash2 } from 'lucide-react';
 import { useCart } from '@/lib/cart';
@@ -7,6 +8,7 @@ import { freeDeliveryProgress, useDeliveryTerms } from '@/lib/deliveryTerms';
 import { discountPct, rupees } from '@/lib/format';
 import { EmptyCartArt } from '@/components/EmptyCartArt';
 import { OrderAgain } from '@/components/OrderAgain';
+import { Tween } from '@/components/motion';
 
 function CartSkeleton() {
   return (
@@ -23,7 +25,11 @@ function CartSkeleton() {
 }
 
 export default function Cart() {
-  const { items, loaded, setQty, remove } = useCart(); const { loc, nearby, setModalOpen } = useLocation(); const terms = useDeliveryTerms();
+  const { items, loaded, setQty: setQ, remove: rm } = useCart(); const [leaving, setLeaving] = useState<string[]>([]);
+  // A removed row collapses first, then leaves the cart.
+  const out = (id: string, then: () => void) => { setLeaving((l) => [...l, id]); setTimeout(() => { then(); setLeaving((l) => l.filter((x) => x !== id)); }, 240); };
+  const remove = (id: string) => out(id, () => rm(id));
+  const setQty = (id: string, qty: number) => (qty <= 0 ? out(id, () => rm(id)) : setQ(id, qty)); const { loc, nearby, setModalOpen } = useLocation(); const terms = useDeliveryTerms();
   if (!loaded) return <CartSkeleton />;
   if (items.length === 0) return (
     <div className="mx-auto flex max-w-md flex-col items-center px-4 py-10 text-center">
@@ -62,12 +68,12 @@ export default function Cart() {
                 </div>)}
               <ul className="divide-y divide-line px-4">
                 {g.map((i) => (
-                  <li key={i.medicineId} className="flex items-center gap-3 py-3">
+                  <li key={i.medicineId} className={`flex items-center gap-3 py-3 ${leaving.includes(i.medicineId) ? 'row-out' : ''}`}>
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-mint text-brand" aria-hidden><Pill size={18} /></span>
                     <Link href={`/medicine/${i.medicineId}`} className="min-w-0 flex-1 text-sm font-semibold hover:underline"><span className="block truncate">{i.name}</span>{i.requiresPrescription && <span className="mt-0.5 inline-block rounded bg-danger/10 px-1.5 text-[11px] font-bold text-danger">Needs prescription</span>}</Link>
                     <div className="text-right leading-tight">
                       <div className="flex h-8 items-center rounded border border-brand text-brand"><button className="px-2.5" aria-label={`Decrease ${i.name}`} onClick={() => setQty(i.medicineId, i.qty - 1)}>−</button><span className="min-w-5 text-center text-sm font-bold">{i.qty}</span><button className="px-2.5" aria-label={`Increase ${i.name}`} onClick={() => setQty(i.medicineId, i.qty + 1)}>+</button></div>
-                      <div className="mt-1 text-sm font-bold">{rupees(i.pricePaise * i.qty)}{discountPct(i.mrpPaise, i.pricePaise) > 0 && <span className="ml-1.5 text-xs font-normal text-muted line-through">{rupees(i.mrpPaise * i.qty)}</span>}</div>
+                      <div className="mt-1 text-sm font-bold"><Tween value={i.pricePaise * i.qty} format={(n) => rupees(Math.round(n))} />{discountPct(i.mrpPaise, i.pricePaise) > 0 && <span className="ml-1.5 text-xs font-normal text-muted line-through">{rupees(i.mrpPaise * i.qty)}</span>}</div>
                     </div>
                     <button className="btn-ghost h-8 w-8 shrink-0 !px-0 text-muted hover:text-danger" aria-label={`Remove ${i.name}`} onClick={() => remove(i.medicineId)}><Trash2 size={16} /></button>
                   </li>))}
@@ -76,14 +82,14 @@ export default function Cart() {
               <div className="border-t border-line bg-black/[0.02] px-4 py-3 dark:bg-white/[0.03]">
                 {ready.length > 0 && (
                   <dl className="space-y-1 text-sm">
-                    <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>{rupees(total)}</dd></div>
-                    {mrp > total && <div className="flex justify-between text-brand"><dt>Lower than the printed MRP</dt><dd>−{rupees(mrp - total)}</dd></div>}
+                    <div className="flex justify-between"><dt className="text-muted">Items</dt><dd><Tween value={total} format={(n) => rupees(Math.round(n))} /></dd></div>
+                    {mrp > total && <div className="flex justify-between text-brand"><dt>Lower than the printed MRP</dt><dd>−<Tween value={mrp - total} format={(n) => rupees(Math.round(n))} /></dd></div>}
                     {terms && <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd>{total >= terms.freeDeliveryAbovePaise ? <b className="text-brand">Free</b> : `from ${rupees(terms.deliveryFeePaise)}`}</dd></div>}
                     {terms && terms.platformFeePaise > 0 && <div className="flex justify-between"><dt className="text-muted">Platform fee</dt><dd>{rupees(terms.platformFeePaise)}</dd></div>}
                     <p className="pt-0.5 text-xs text-muted">The exact total, with any busy-time fee, is shown before you pay.</p>
                   </dl>)}
                 {rx.length > 0 && <div className={`flex items-start gap-1.5 text-xs text-muted ${ready.length ? 'mt-2' : ''}`}><FileText size={14} className="mt-0.5 shrink-0 text-danger" /><span>{rx.length === 1 ? '1 item needs' : `${rx.length} items need`} a prescription. You upload it at checkout; a pharmacist reviews it and sends you a quote.</span></div>}
-                <Link href={`/checkout?pharmacy=${g[0].pharmacyId}`} className="btn-primary mt-3 w-full !h-12 text-base">{ready.length ? `Checkout · ${rupees(total)}` : 'Upload prescription'}</Link>
+                <Link href={`/checkout?pharmacy=${g[0].pharmacyId}`} className="btn-primary mt-3 w-full !h-12 text-base">{ready.length ? <>Checkout · <Tween value={total} format={(n) => rupees(Math.round(n))} /></> : 'Upload prescription'}</Link>
               </div>
             </section>);
         })}

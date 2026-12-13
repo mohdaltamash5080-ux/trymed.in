@@ -1,6 +1,7 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { Medicine } from '@/lib/api';
 import { discountPct, rupees } from '@/lib/format';
 import { useCart } from '@/lib/cart';
@@ -11,6 +12,8 @@ export function MedicineCard({ m }: { m: Medicine }) {
   const Icon = categoryIcon(m.categorySlug);
   const inCart = items.find((i) => i.medicineId === m.id);
   const off = discountPct(m.mrpPaise, m.minPricePaise);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(false), 1000); return () => clearTimeout(t); }, [flash]);
 
   return (
     <div className="card flex flex-col p-3 transition duration-150 hover:shadow-lift">
@@ -29,13 +32,14 @@ export function MedicineCard({ m }: { m: Medicine }) {
           {off > 0 && <div className="text-xs text-muted line-through">{rupees(m.mrpPaise)}</div>}
         </div>
         {inCart ? (
-          <div className="flex h-8 items-center rounded bg-brand text-white">
+          <div className="relative flex h-8 items-center rounded bg-brand text-white">
+            {flash && <span className="added-flash absolute inset-0 z-10 flex items-center justify-center gap-1 rounded bg-brand-dark text-xs font-bold" role="status"><Check size={14} aria-hidden /> Added</span>}
             <button className="px-2 text-lg leading-none" aria-label="Decrease quantity" onClick={() => setQty(m.id, inCart.qty - 1)}>−</button>
             <span className="min-w-5 text-center text-sm font-bold">{inCart.qty}</span>
             <button className="px-2 text-lg leading-none" aria-label="Increase quantity" onClick={() => setQty(m.id, inCart.qty + 1)}>+</button>
           </div>
         ) : (
-          <button className="btn-primary !h-8 !px-3 text-xs" onClick={() => add({ medicineId: m.id, name: m.name, pharmacyId: m.bestPharmacyId, pharmacyName: m.bestPharmacyName, pricePaise: m.minPricePaise, mrpPaise: m.mrpPaise, requiresPrescription: m.requiresPrescription })}>
+          <button className="btn-primary !h-8 !px-3 text-xs" onClick={() => { setFlash(true); add({ medicineId: m.id, name: m.name, pharmacyId: m.bestPharmacyId, pharmacyName: m.bestPharmacyName, pricePaise: m.minPricePaise, mrpPaise: m.mrpPaise, requiresPrescription: m.requiresPrescription }); }}>
             <Plus size={14} /> Add
           </button>
         )}

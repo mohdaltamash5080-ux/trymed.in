@@ -12,7 +12,7 @@ export function PharmacyCard({ p }: { p: Pharmacy }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <h3 className="truncate text-sm font-semibold">{p.name}</h3>
-          <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.openNow ? 'bg-brand-mint text-brand' : 'bg-black/5 text-muted'}`}><span className={`h-1.5 w-1.5 rounded-full ${p.openNow ? 'bg-brand' : 'bg-muted/60'}`} />{p.openNow ? 'Open' : `Opens ${p.opensAt}`}</span>
+          <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.openNow ? 'bg-brand-mint text-brand' : 'bg-black/5 text-muted'}`}><span className={`h-1.5 w-1.5 rounded-full ${p.openNow ? 'live-dot bg-brand' : 'bg-muted/60'}`} aria-hidden />{p.openNow ? 'Open' : `Opens ${p.opensAt}`}</span>
         </div>
         <p className="mt-0.5 text-xs text-muted">{p.locality} · {distance(p.distanceMeters)}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
@@ -28,6 +28,16 @@ export function PharmacyCard({ p }: { p: Pharmacy }) {
           <Link href={`/search?pharmacy=${p.id}`} className="btn-outline !h-8 !px-3 text-xs">View Store</Link>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Placeholder shaped like a PharmacyCard while the list loads. */
+export function PharmacyCardSkeleton() {
+  return (
+    <div className="card flex gap-3 p-3" aria-hidden>
+      <div className="skeleton h-20 w-20 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-2"><div className="skeleton h-4 w-2/3" /><div className="skeleton h-3 w-1/2" /><div className="skeleton h-3 w-3/4" /><div className="flex justify-between pt-1"><div className="skeleton h-3 w-1/3" /><div className="skeleton h-8 w-20" /></div></div>
     </div>
   );
 }

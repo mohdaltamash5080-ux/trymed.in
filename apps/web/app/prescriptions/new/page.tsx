@@ -8,6 +8,18 @@ import { distance } from '@/lib/format';
 import { useLocation } from '@/lib/location';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 import { useCart } from '@/lib/cart';
+import { DrawnTick, ProgressRing } from '@/components/motion';
+
+/** POST a form and report upload progress (fetch cannot). Resolves with the parsed JSON body. */
+function upload(url: string, fd: FormData, onProgress: (pct: number) => void) {
+  return new Promise<{ ok: boolean; body: any }>((resolve, reject) => {
+    const x = new XMLHttpRequest(); x.open('POST', url); x.withCredentials = true;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    x.onload = () => { let body: any = {}; try { body = JSON.parse(x.responseText); } catch { /* not json */ } resolve({ ok: x.status >= 200 && x.status < 300, body }); };
+    x.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
+    x.send(fd);
+  });
+}
 
 export default function NewPrescription() {
   const { user } = useRequireAuth();
@@ -15,7 +27,7 @@ export default function NewPrescription() {
   const [files, setFiles] = useState<File[]>([]); const [patients, setPatients] = useState<any[]>([]);
   const [patientId, setPatientId] = useState(''); const [newName, setNewName] = useState(''); const [pharmacyId, setPharmacyId] = useState('');
   const [instructions, setInstructions] = useState(''); const [consent, setConsent] = useState(false);
-  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [pct, setPct] = useState(0); const [sent, setSent] = useState(false);
   const eligible = (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable && p.openNow);
   const { clearRx } = useCart();
   const [fromCart, setFromCart] = useState<string | null>(null);
@@ -46,15 +58,15 @@ export default function NewPrescription() {
     if (!files.length) return setError('Add at least one prescription image or PDF.');
     if (!pharmacyId) return setError('Select your delivery location so we can find the nearest pharmacy.');
     if (!consent) return setError('Please give consent to share this prescription with the selected pharmacy.');
-    setBusy(true);
+    setBusy(true); setPct(0); setSent(false);
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
     fd.append('pharmacyId', pharmacyId); fd.append('consent', 'true'); fd.append('instructions', instructions);
     if (patientId) fd.append('patientId', patientId); else fd.append('patientName', user!.fullName);
     try {
-      const res = await fetch('/api/prescriptions', { method: 'POST', body: fd, credentials: 'include' });
-      const body = await res.json().catch(() => ({}));
+      const res = await upload('/api/prescriptions', fd, setPct); const body = res.body;
       if (!res.ok) throw new Error(Array.isArray(body.message) ? body.message.join('. ') : body.message || 'Upload failed');
+      setPct(100); setSent(true); await new Promise((r) => setTimeout(r, 900)); // let the tick finish drawing before leaving the page
       if (fromCart) router.push(`/checkout?pharmacy=${fromCart}&rx=${body.id}`); // back to checkout: place the order now, the pharmacist checks the prescription after
       else router.push(`/prescriptions/${body.id}`);
     } catch (err: any) { setError(err.message); setBusy(false); }
@@ -98,7 +110,12 @@ export default function NewPrescription() {
       </section>
       <p className="text-xs text-muted">Don't have a prescription? <Link href="/callback" className="font-semibold text-brand hover:underline">Request a pharmacist callback</Link>. A callback cannot replace a prescription that the law requires.</p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <button className="btn-primary" disabled={busy}>{busy ? 'Uploading…' : 'Submit for pharmacist review'}</button>
+      {busy ? (
+        <div className="card flex items-center gap-3 p-3 text-brand" role="status" aria-live="polite">
+          {sent ? <DrawnTick size={44} /> : <span className="relative flex h-11 w-11 items-center justify-center"><ProgressRing pct={pct} /><span className="absolute text-[11px] font-bold tabular-nums">{pct}%</span></span>}
+          <p className="text-sm font-semibold text-charcoal">{sent ? 'Uploaded. Sending it to the pharmacist.' : 'Uploading your prescription…'}</p>
+        </div>
+      ) : <button className="btn-primary">Submit for pharmacist review</button>}
     </form>
   );
 }

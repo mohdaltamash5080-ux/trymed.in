@@ -29,7 +29,7 @@ export default function PrescriptionDetail() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="text-xl font-bold">Prescription for {d.patientName}</h1><p className="text-sm text-muted">Shared with {d.pharmacyName} · {dateTime(d.createdAt)}</p></div>
-        <span className={`rounded px-2.5 py-1 text-sm font-bold ${d.status === 'approved' ? 'bg-brand-mint text-brand' : ['rejected', 'expired'].includes(d.status) ? 'bg-danger/10 text-danger' : 'bg-accent/15 text-accent-text'}`}>{RX_STATUS[d.status]}</span></div>
+        <span key={d.status} className={`chip-swap rounded px-2.5 py-1 text-sm font-bold transition-colors ${d.status === 'approved' ? 'bg-brand-mint text-brand' : ['rejected', 'expired'].includes(d.status) ? 'bg-danger/10 text-danger' : 'bg-accent/15 text-accent-text'}`}>{RX_STATUS[d.status]}</span></div>
       {d.status === 'clarification_required' && <p className="flex gap-2 rounded border border-accent/40 bg-accent/10 p-3 text-sm"><AlertTriangle size={18} className="shrink-0 text-accent-text" />The pharmacist needs more information. Reply below.</p>}
       {d.status === 'rejected' && <p className="rounded border border-danger/30 bg-danger/5 p-3 text-sm"><b>Not accepted.</b> {d.reviewNote}</p>}
       {d.status === 'approved' && d.validUntil && <p className="text-sm text-muted">Verified by the pharmacist. Valid until {d.validUntil}.</p>}

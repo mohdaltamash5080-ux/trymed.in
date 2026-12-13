@@ -4,6 +4,7 @@ import { Bike, MapPin, Navigation, Store, Wallet } from 'lucide-react';
 import { api } from '@/lib/api';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
+import { Switch } from '@/components/Switch';
 
 const km = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
 const DOCS: [string, string][] = [['identity', 'Identity proof'], ['driving_licence', 'Driving licence'], ['vehicle_rc', 'Vehicle RC (optional)'], ['profile_photo', 'Profile photo (optional)']];
@@ -20,7 +21,7 @@ function DField({ id, label, fe, onChange, ...rest }: { id: string; label: strin
 }
 
 function Apply({ reload }: { reload: () => void }) {
-  const [f, setF] = useState({ fullName: '', vehicleType: 'bike', vehicleNumber: '', licenceNumber: '', servicePincode: '' }); const [err, setErr] = useState(''); const [fe, setFe] = useState<Record<string, string[]>>({});
+  const [f, setF] = useState({ fullName: '', vehicleType: 'bike', vehicleNumber: '', licenceNumber: '', servicePincode: '' }); const [err, setErr] = useState(''); const [switching, setSwitching] = useState(false); const [fe, setFe] = useState<Record<string, string[]>>({});
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setErr(''); setFe({}); try { await api('/delivery/register', { method: 'POST', body: JSON.stringify({ ...f, vehicleNumber: f.vehicleNumber || undefined, licenceNumber: f.licenceNumber || undefined }) }); reload(); } catch (x: any) { const m: Record<string, string[]> = x.fields ?? {}; setFe(m); const k = Object.keys(m); if (k.length) { setErr('Please fix the highlighted field' + (k.length > 1 ? 's' : '') + '.'); setTimeout(() => { const el = document.getElementById('d-' + k[0]); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 50); } else setErr(x.message); } };
   return (
     <form onSubmit={submit} className="card mx-auto max-w-md space-y-3 p-4">
@@ -52,7 +53,7 @@ function Pending({ me, reload }: { me: any; reload: () => void }) {
 
 function Dashboard({ me, reload }: { me: any; reload: () => void }) {
   const [jobs, setJobs] = useState<any[]>([]); const [cur, setCur] = useState<any>(null);
-  const [err, setErr] = useState(''); const [otp, setOtp] = useState(''); const watch = useRef<number | null>(null);
+  const [err, setErr] = useState(''); const [switching, setSwitching] = useState(false); const [otp, setOtp] = useState(''); const watch = useRef<number | null>(null);
   const refresh = useCallback(async () => {
     const c = await api('/delivery/current').catch(() => null); setCur(c?.orderId ? c : null);
     if (me.isOnline && !c?.orderId) setJobs(await api('/delivery/jobs').catch(() => [])); else setJobs([]);
@@ -65,7 +66,8 @@ function Dashboard({ me, reload }: { me: any; reload: () => void }) {
   }, [me.isOnline]);
 
   const run = async (fn: () => Promise<any>) => { setErr(''); try { await fn(); await refresh(); } catch (e: any) { setErr(e.message); } };
-  const toggle = () => run(async () => {
+  const toggle = async () => { setSwitching(true); try { await toggleInner(); } finally { setSwitching(false); } };
+  const toggleInner = () => run(async () => {
     if (me.isOnline) await api('/delivery/online', { method: 'POST', body: JSON.stringify({ online: false }) });
     else { const pos: GeolocationPosition = await new Promise((res, rej) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(res, () => rej(new Error('Allow location access to go online.'))) : rej(new Error('Location is not available on this device.'))); await api('/delivery/online', { method: 'POST', body: JSON.stringify({ online: true, lat: pos.coords.latitude, lng: pos.coords.longitude }) }); }
     reload();
@@ -74,9 +76,12 @@ function Dashboard({ me, reload }: { me: any; reload: () => void }) {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <div className="card flex items-center justify-between p-4">
-        <div><p className="font-bold">{me.fullName}{me.isDemo && <span className="ml-2 rounded bg-accent/15 px-1.5 text-[10px] font-bold text-accent-text">DEMO</span>}</p><p className="text-sm text-muted">{me.isOnline ? 'Online: receiving deliveries' : 'Offline'}</p></div>
-        <button className={me.isOnline ? 'btn-outline' : 'btn-primary'} onClick={toggle}>{me.isOnline ? 'Go offline' : 'Go online'}</button>
+      <div className="card overflow-hidden">
+        <div className={`strip ${me.isOnline ? 'open' : ''}`} aria-hidden={!me.isOnline}><div><p className="flex items-center gap-2 bg-brand px-4 py-1.5 text-xs font-semibold text-white" role="status"><span className="live-dot h-2 w-2 rounded-full bg-white" aria-hidden /> You are online and can receive deliveries</p></div></div>
+        <div className="flex items-center justify-between gap-3 p-4">
+          <div className="min-w-0"><p className="font-bold">{me.fullName}{me.isDemo && <span className="ml-2 rounded bg-accent/15 px-1.5 text-[10px] font-bold text-accent-text">DEMO</span>}</p><p className="text-sm text-muted">{switching ? (me.isOnline ? 'Going offline…' : 'Going online…') : me.isOnline ? 'Online: receiving deliveries' : 'Offline'}</p></div>
+          <Switch on={!!me.isOnline} busy={switching} label="Online for deliveries" onChange={toggle} />
+        </div>
       </div>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {cur ? (

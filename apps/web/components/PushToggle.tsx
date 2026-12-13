@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, Check } from 'lucide-react';
+import { Bell, BellOff } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { Switch } from './Switch';
 
 const b64 = (s: string) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
 const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -73,15 +74,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
             <span className="block text-xs text-muted">{busy ? (on ? 'Switching off…' : 'Switching on…') : on ? 'You will get alerts on this device.' : 'Turn on to get alerts on this device.'}</span>
           </span>
         </p>
-        <button
-          type="button" role="switch" aria-checked={on} aria-label="Order updates on this device" disabled={busy}
-          onClick={on ? disable : enable}
-          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-80 ${on ? 'bg-brand' : 'bg-gray-300'}`}
-        >
-          <span className={`absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform duration-300 ease-out ${on ? 'translate-x-6' : 'translate-x-0'}`}>
-            {busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden /> : on ? <Check size={14} className="text-brand" aria-hidden /> : null}
-          </span>
-        </button>
+        <Switch on={on} busy={busy} label="Order updates on this device" onChange={(next) => (next ? enable() : disable())} />
       </div>
       {msg && <p role="alert" className="mt-2 text-xs text-danger">{msg}</p>}
     </div>

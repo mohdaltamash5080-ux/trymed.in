@@ -2,7 +2,8 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, Circle, FileText, XCircle } from 'lucide-react';
+import { Bike, Check, FileText, XCircle } from 'lucide-react';
+import { DrawnTick } from '@/components/motion';
 import { OrderTracking } from '@/components/OrderTracking';
 import { api } from '@/lib/api';
 import { dateTime, ORDER_STATUS, rupees, whenLabel } from '@/lib/format';
@@ -45,7 +46,7 @@ function Detail() {
   const reached = new Set(o.history.map((h: any) => h.status));
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      {placed && <p role="status" className="rounded border border-brand/30 bg-brand-mint p-3 text-sm font-semibold text-brand">{o.status === 'prescription_review' ? 'Order placed. The pharmacist will check your prescription next.' : 'Order placed. The pharmacy will confirm it shortly.'}</p>}
+      {placed && <div role="status" className="ok-pop flex items-center gap-3 rounded border border-brand/30 bg-brand-mint p-3 text-brand"><DrawnTick size={44} className="shrink-0" /><div><p className="font-bold">Order placed</p><p className="text-sm font-medium">{o.status === 'prescription_review' ? 'The pharmacist will check your prescription next.' : 'The pharmacy will confirm it shortly.'}</p></div></div>}
       <div><h1 className="text-xl font-bold">Order {o.orderNumber}</h1><p className="text-sm text-muted">{o.pharmacyName} · {dateTime(o.createdAt)}</p>{o.scheduledFor && !['delivered', 'cancelled', 'refunded', 'refund_initiated'].includes(o.status) && <p className="mt-1 inline-block rounded bg-mint px-2 py-0.5 text-sm font-semibold text-brand-dark">Scheduled delivery: {whenLabel(o.scheduledFor)}</p>}</div>
       {!['delivered', 'cancelled', 'refunded', 'delivery_failed'].includes(o.status) && <PushToggle />}
       <section className="card p-4" aria-label="Order progress">
@@ -53,8 +54,20 @@ function Detail() {
           : refunding ? <div className="space-y-1"><p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p><p className="text-sm">{o.status === 'refunded' ? `Refund of ${rupees(o.totalPaise)} processed to your original payment method.` : `Refund of ${rupees(o.totalPaise)} initiated. It is processed to your original payment method, usually within 3 to 5 working days; your bank sets when it shows.`}</p></div>
           : failed ? <p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Delivery failed. Our support team will contact you about next steps{o.paymentMethod === 'online' ? ' and any refund' : ''}.</p>
           : cancelled ? <p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p> : (
-          <ol className="space-y-2.5">{steps.map((s) => { const done = reached.has(s); const h = o.history.find((x: any) => x.status === s); return (
-            <li key={s} className={`flex items-start gap-2.5 text-sm ${done ? '' : 'text-muted'}`}>{done ? <CheckCircle2 size={18} className="mt-0.5 text-brand" /> : <Circle size={18} className="mt-0.5" />}<span><b>{ORDER_STATUS[s]}</b>{h && <span className="ml-2 text-xs text-muted">{dateTime(h.createdAt)}</span>}</span></li>); })}</ol>)}
+          <ol aria-label="Order steps">{steps.map((s, n) => {
+            const done = reached.has(s); const h = o.history.find((x: any) => x.status === s);
+            const last = n === steps.length - 1; const nextDone = !last && reached.has(steps[n + 1]);
+            const current = done && !nextDone && o.status !== 'delivered'; const riding = current && ['picked_up', 'out_for_delivery'].includes(s);
+            return (
+              <li key={s} className={`relative flex items-start gap-3 text-sm ${last ? '' : 'pb-5'} ${done ? '' : 'text-muted'}`} style={{ ['--i' as any]: n }} aria-current={current ? 'step' : undefined}>
+                <span className={`relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${done ? `step-pop bg-brand text-white ${current ? 'step-pulse' : ''}` : 'border-2 border-line bg-white'}`}>{done && <Check size={14} strokeWidth={3} aria-hidden />}</span>
+                {!last && (
+                  <span className="absolute left-3 top-7 -ml-px h-[calc(100%-1.75rem)] w-0.5 rounded bg-line" aria-hidden>
+                    {nextDone && <span className="seg-fill absolute inset-0 rounded bg-brand" />}
+                    {riding && <span className="ride flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-brand ring-1 ring-brand/30"><Bike size={12} /></span>}
+                  </span>)}
+                <span className="pt-0.5"><b>{ORDER_STATUS[s]}</b>{h && <span className="ml-2 text-xs text-muted">{dateTime(h.createdAt)}</span>}</span>
+              </li>); })}</ol>)}
         {o.status === 'prescription_review' && <p role="status" className="mt-3 rounded border border-accent/40 bg-accent/10 p-2.5 text-sm" data-testid="rx-wait">A registered pharmacist at <b>{o.pharmacyName}</b> is checking your prescription. Once it is approved, your order is confirmed and sent for delivery. They may call you if they have a question, so please keep your phone nearby. If the prescription cannot be accepted, a cash order is cancelled and any online payment is refunded within 3 to 5 working days.</p>}
         {waitingOffer && (() => { const left = Math.max(0, Math.ceil((new Date(o.offerExpiresAt).getTime() - now) / 1000)); return (
           <p role="status" className="mt-3 rounded border border-accent/40 bg-accent/10 p-2.5 text-sm" data-testid="offer-wait">Waiting for <b>{o.pharmacyName}</b> to accept{left > 0 ? ` (${left} s)` : ''}. If they do not, your order moves to the next nearest pharmacy automatically.</p>); })()}

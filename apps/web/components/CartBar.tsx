@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
 import { freeDeliveryProgress, useDeliveryTerms } from '@/lib/deliveryTerms';
 import { rupees } from '@/lib/format';
+import { Tween } from './motion';
 
 const HIDE = ['/cart', '/checkout', '/admin', '/partner', '/login', '/mfa', '/delivery', '/prescriptions/new'];
 
@@ -29,7 +30,7 @@ export function CartBar() {
           {prog && !rxOnly && <div className="mb-2 h-1 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-valuenow={prog.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to free delivery"><div className="h-full rounded-full bg-white transition-[width] duration-300" style={{ width: `${prog.pct}%` }} /></div>}
           <span className="flex items-center gap-3">
             <ShoppingBag size={20} aria-hidden />
-            <span className="min-w-0 flex-1 text-sm leading-tight"><b>{count} {count === 1 ? 'item' : 'items'}</b>{!rxOnly && <span className="ml-2 opacity-90">{rupees(best)}</span>}{rxOnly && <span className="block text-xs opacity-90">Needs a prescription. Upload it at checkout.</span>}</span>
+            <span className="min-w-0 flex-1 text-sm leading-tight"><b>{count} {count === 1 ? 'item' : 'items'}</b>{!rxOnly && <span className="ml-2 opacity-90"><Tween value={best} format={(n) => rupees(Math.round(n))} /></span>}{rxOnly && <span className="block text-xs opacity-90">Needs a prescription. Upload it at checkout.</span>}</span>
             <span className="flex items-center text-sm font-bold">View cart <ChevronRight size={18} aria-hidden /></span>
           </span>
         </Link>
