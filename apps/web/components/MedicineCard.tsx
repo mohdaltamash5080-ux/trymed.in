@@ -16,7 +16,7 @@ export function MedicineCard({ m }: { m: Medicine }) {
     <div className="card flex flex-col p-3 transition duration-150 hover:shadow-lift">
       <Link href={`/medicine/${m.id}`} className="block">
         <div className="relative flex h-28 items-center justify-center rounded-md bg-brand-mint text-brand">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/80 dark:bg-white/5"><Icon size={32} strokeWidth={1.5} aria-hidden /></span>
+          {m.imageUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.imageUrl} alt={m.name} loading="lazy" className="h-full w-full rounded-md bg-white object-contain" /> : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/80 dark:bg-white/5"><Icon size={32} strokeWidth={1.5} aria-hidden /></span>}
           {off > 0 && <span className="absolute left-0 top-2 rounded-r bg-accent px-1.5 py-0.5 text-[11px] font-bold text-charcoal">{off}% off</span>}
           {m.requiresPrescription && <span className="absolute right-1.5 top-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-danger ring-1 ring-danger/30">Rx</span>}
         </div>

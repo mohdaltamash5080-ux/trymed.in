@@ -37,7 +37,7 @@ export interface Medicine {
   id: string; name: string; brand?: string; genericName?: string; manufacturer?: string; composition?: string;
   strength?: string; packSize?: string; requiresPrescription: boolean; categorySlug?: string; categoryName?: string;
   minPricePaise: number; mrpPaise: number; pharmacyCount: number; isDemo: boolean;
-  bestPharmacyId: string; bestPharmacyName: string;
+  bestPharmacyId: string; bestPharmacyName: string; imageUrl?: string | null;
 }
 export interface Pharmacy {
   id: string; name: string; locality: string; pincode: string; distanceMeters: number; opensAt: string; closesAt: string;

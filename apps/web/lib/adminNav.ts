@@ -5,6 +5,7 @@ export const ADMIN_NAV: { href: string; label: string; roles: AdminRole[] }[] = 
   { href: '/admin/pharmacies', label: 'Pharmacies', roles: ['super_admin', 'verifier'] },
   { href: '/admin/delivery', label: 'Delivery', roles: ['super_admin', 'verifier'] },
   { href: '/admin/catalogue', label: 'Catalogue', roles: ['super_admin', 'verifier'] },
+  { href: '/admin/photos', label: 'Photos', roles: ['super_admin', 'verifier'] },
   { href: '/admin/orders', label: 'Orders', roles: ['super_admin', 'finance', 'support'] },
   { href: '/admin/refunds', label: 'Refunds', roles: ['super_admin', 'finance'] },
   { href: '/admin/settlements', label: 'Settlements', roles: ['super_admin', 'finance'] },

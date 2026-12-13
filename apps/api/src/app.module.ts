@@ -8,6 +8,7 @@ import { AddressesModule } from './addresses/addresses.module';
 import { PharmaciesModule } from './pharmacies/pharmacies.module';
 import { MedicinesModule } from './medicines/medicines.module';
 import { PartnerModule } from './partner/partner.module';
+import { PhotosModule } from './photos/photos.module';
 import { CareModule } from './care/care.module';
 import { OrdersModule } from './orders/orders.module';
 import { DeliveryModule } from './delivery/delivery.module';
@@ -21,7 +22,7 @@ import { HealthController } from './health.controller';
 @Module({
   imports: [
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
-    CommonModule, DbModule, AuthModule, AddressesModule, PharmaciesModule, MedicinesModule, PartnerModule, CareModule, OrdersModule, PaymentsModule, DeliveryModule, SettingsModule, AdminModule, SupportModule, NotificationsModule,
+    CommonModule, DbModule, AuthModule, AddressesModule, PharmaciesModule, MedicinesModule, PartnerModule, PhotosModule, CareModule, OrdersModule, PaymentsModule, DeliveryModule, SettingsModule, AdminModule, SupportModule, NotificationsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

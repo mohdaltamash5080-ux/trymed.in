@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
@@ -8,6 +8,7 @@ import { DemandService, SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { buildInvoicePdf } from './invoice-pdf';
 import { releaseStock } from './stock';
+import { NotificationsService } from '../notifications/notifications.service';
 import { isValidSlot, scheduleSlots, SCHEDULE_PREP_LEAD_MIN } from '../common/schedule';
 
 interface Line { inventoryId: string; medicineId: string; name: string; qty: number; price: number; mrp: number; rx: boolean }
@@ -16,9 +17,44 @@ const newNumber = () => `TM${new Date().toISOString().slice(2, 10).replace(/-/g,
 
 export const CUSTOMER_CAN_CANCEL = ['awaiting_payment', 'placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'];
 
+/** Minutes a pharmacy has to accept a new order before it is cancelled for the customer. */
+export const acceptMinutes = () => Math.max(2, Number(process.env.ORDER_ACCEPT_MINUTES) || 10);
+
 @Injectable()
-export class OrdersService {
-  constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService, private readonly demand: DemandService) {}
+export class OrdersService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('Orders');
+  private timer?: NodeJS.Timeout;
+  constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService, private readonly demand: DemandService, private readonly notes: NotificationsService) {}
+  onModuleInit() { this.timer = setInterval(() => this.expireUnaccepted().catch((e) => this.log.error(`Could not check unanswered orders: ${e.message}`)), 60_000); this.timer.unref(); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  /**
+   * An order the pharmacy has not accepted in time is cancelled, so the customer is not left waiting. The clock starts when the order became "placed"
+   * (after payment for online orders). A booked order may wait until an hour before its window, but never less than the normal time.
+   */
+  async expireUnaccepted() {
+    const mins = acceptMinutes();
+    const due = await this.db.query(
+      `SELECT o.id FROM orders o WHERE o.status='placed'
+          AND now() > GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at) + make_interval(mins => $1),
+                               COALESCE(o.scheduled_for - interval '60 minutes', '-infinity'))`, [mins]);
+    for (const { id } of due) {
+      const reason = 'The pharmacy did not respond in time';
+      let refundId: string | null = null; let userId: string | null = null; let number = '';
+      await this.db.tx(async (c) => {
+        const o = (await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+        if (o?.status !== 'placed') return;
+        userId = o.user_id; number = o.order_number;
+        await this.release(c, id, null as any, false);
+        await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [id, reason]);
+        await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,'cancelled',$2)`, [id, reason]);
+        if (o.payment_status === 'paid') refundId = await this.payments.refundOrder(c, id, reason, null as any);
+      });
+      if (!userId) continue;
+      if (refundId) await this.payments.dispatchRefund(refundId).catch((e) => this.log.error(`Refund dispatch failed for ${id}: ${e.message}`));
+      await this.notes.notify(userId, 'order', `Order ${number} was cancelled`, refundId ? 'The pharmacy did not respond in time. Your payment will be refunded. You can order again from another pharmacy.' : 'The pharmacy did not respond in time. You can order again from another pharmacy.', `/orders/${id}`).catch(() => {});
+    }
+  }
 
   /**
    * Re-validates everything on the server: prices come from inventory (or an accepted quotation), never from the client.

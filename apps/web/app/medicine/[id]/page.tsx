@@ -12,7 +12,7 @@ import { categoryIcon } from '@/components/icons';
 interface Offer { pharmacyId: string; pharmacyName: string; mrpPaise: number; sellingPricePaise: number; available: number }
 interface Detail {
   id: string; name: string; brand?: string; genericName?: string; manufacturer?: string; composition?: string; strength?: string; packSize?: string;
-  requiresPrescription: boolean; storage?: string; categoryName?: string; isDemo: boolean; offers: Offer[];
+  requiresPrescription: boolean; storage?: string; categoryName?: string; isDemo: boolean; offers: Offer[]; imageUrl?: string | null;
 }
 
 export default function MedicinePage() {
@@ -41,7 +41,7 @@ export default function MedicinePage() {
 
   return (
     <div className="grid gap-6 md:grid-cols-[360px_1fr]">
-      <div className="card flex h-72 items-center justify-center bg-brand-mint text-brand"><Icon size={72} strokeWidth={1.2} /></div>
+      <div className="card flex h-72 items-center justify-center overflow-hidden bg-brand-mint text-brand">{d.imageUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={d.imageUrl} alt={d.name} className="h-full w-full bg-white object-contain" /> : <Icon size={72} strokeWidth={1.2} />}</div>
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold">{d.name}</h1>

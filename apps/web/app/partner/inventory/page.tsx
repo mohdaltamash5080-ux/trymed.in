@@ -18,6 +18,24 @@ export default function Inventory() {
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
 
+  const [photos, setPhotos] = useState<Record<string, { status: string; reason?: string }>>({});
+  const loadPhotos = useCallback(() => api<any[]>('/partner/photos').then((r) => setPhotos(Object.fromEntries(r.map((x) => [x.inventoryId, x])))).catch(() => {}), []);
+  useEffect(() => { if (user) loadPhotos(); }, [user, loadPhotos]);
+  // The photo is shrunk in the browser first (longest side 700 px, JPEG), so it stays well under the 200 KB limit.
+  const uploadPhoto = async (i: Item, f?: File) => {
+    if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f); const k = Math.min(1, 700 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      const ctx = cv.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      let blob: Blob | null = null; for (const q of [0.85, 0.7, 0.55, 0.4]) { blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/jpeg', q)); if (blob && blob.size <= 190 * 1024) break; }
+      if (!blob || blob.size > 190 * 1024) throw new Error('This photo is too detailed to shrink. Try a simpler one.');
+      const fd = new FormData(); fd.append('file', blob, 'photo.jpg');
+      const res = await fetch(`/api/partner/inventory/${i.id}/photo`, { method: 'POST', body: fd, credentials: 'include' });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.message || 'Upload failed'); }
+      setMsg({ ok: true, text: `Photo for ${i.name} sent for review. It shows to customers once TRYMED approves it.` }); loadPhotos();
+    } catch (e: any) { setMsg({ ok: false, text: e.message || 'Could not read that photo. Use a JPG, PNG or WebP file.' }); }
+  };
   const load = useCallback(() => api<Item[]>(`/partner/inventory?q=${encodeURIComponent(q)}`).then(setItems).catch((e) => { setItems([]); setMsg({ ok: false, text: e.message }); }), [q]);
   useEffect(() => { if (user) { const t = setTimeout(load, 200); return () => clearTimeout(t); } }, [user, load]);
   useEffect(() => { if (adding) api<any[]>(`/partner/catalogue?q=${encodeURIComponent(cq)}`).then(setCat).catch(() => {}); }, [adding, cq, items?.length]);
@@ -100,6 +118,7 @@ export default function Inventory() {
                     <button className="font-semibold text-brand hover:underline" onClick={() => adjust(i)}>Stock</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => changePrice(i)}>Price</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ isAvailable: !i.isAvailable }) }), i.isAvailable ? 'Product hidden' : 'Product listed')}>{i.isAvailable ? 'Hide' : 'List'}</button>
+                    <label className="cursor-pointer font-semibold text-brand hover:underline">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>{photos[i.id] && <span title={photos[i.id].reason} className={`ml-1 text-xs ${photos[i.id].status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{photos[i.id].status === 'pending' ? 'in review' : photos[i.id].status === 'approved' ? 'approved' : `rejected${photos[i.id].reason ? `: ${photos[i.id].reason}` : ''}`}</span>}
                     <button aria-label={`Stock history for ${i.name}`} className="align-middle text-muted hover:text-charcoal" onClick={() => showHist(i)}><History size={14} /></button>
                   </td>
                 </tr>))}
