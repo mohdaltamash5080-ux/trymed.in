@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
+import { OrdersService } from '../orders/orders.service';
 import { CallbackDto, PatientDto, PrescriptionDecisionDto, QuotationDto } from './dto';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -9,7 +10,7 @@ const OPEN_STATES = ['awaiting_review', 'under_review', 'clarification_required'
 
 @Injectable()
 export class CareService {
-  constructor(private readonly db: DbService, private readonly storage: StorageService) {}
+  constructor(private readonly db: DbService, private readonly storage: StorageService, private readonly orders: OrdersService) {}
 
   /** Only a registered pharmacist (a row in `pharmacists`) of an approved pharmacy may review prescriptions or handle callbacks. */
   async pharmacist(userId: string): Promise<{ pharmacyId: string }> {
@@ -183,7 +184,18 @@ export class CareService {
     const p = await this.load(id);
     if (!p || p.pharmacy_id !== pharmacyId) throw new NotFoundException();
     await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'prescription.view','prescription',$2)`, [userId, id]);
-    return this.view(p, false); // no customer phone/address is exposed here
+    const v: any = await this.view(p, false);
+    // A prescription that came with an order: show the order and, while it waits for this check, the customer's name and number so the pharmacist can call with a question.
+    const o = await this.db.one<any>(`SELECT o.id, o.order_number AS "orderNumber", o.status, o.payment_method AS "paymentMethod", o.payment_status AS "paymentStatus", o.total_paise AS "totalPaise", u.full_name AS "customerName", u.mobile AS "customerMobile"
+        FROM orders o JOIN users u ON u.id=o.user_id WHERE o.prescription_id=$1 AND o.pharmacy_id=$2 ORDER BY o.created_at DESC LIMIT 1`, [id, pharmacyId]);
+    if (o) {
+      const items = await this.db.query(`SELECT name, quantity, requires_prescription AS "requiresPrescription" FROM order_items WHERE order_id=$1`, [o.id]);
+      const waiting = o.status === 'prescription_review';
+      v.order = { orderNumber: o.orderNumber, status: o.status, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, totalPaise: o.totalPaise, items, waiting,
+        customerName: waiting ? o.customerName : undefined, customerMobile: waiting ? o.customerMobile : undefined };
+      if (waiting) await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'prescription.customer_contact_viewed','prescription',$2)`, [userId, id]);
+    }
+    return v;
   }
 
   async decide(userId: string, id: string, d: PrescriptionDecisionDto) {
@@ -191,11 +203,13 @@ export class CareService {
     const p = await this.load(id);
     if (!p || p.pharmacy_id !== pharmacyId) throw new NotFoundException();
     const note = d.note?.trim();
+    // A prescription that an order is waiting for can be decided straight away or after a question to the customer; others follow the full review steps.
+    const waiting = !!(await this.db.one(`SELECT 1 FROM orders WHERE prescription_id=$1 AND status='prescription_review'`, [id]));
     const rules: Record<string, { from: string[]; to: string; needsNote: boolean }> = {
       start_review: { from: ['awaiting_review'], to: 'under_review', needsNote: false },
       clarify: { from: ['awaiting_review', 'under_review'], to: 'clarification_required', needsNote: true },
-      approve: { from: ['under_review'], to: 'approved', needsNote: false },
-      reject: { from: ['awaiting_review', 'under_review'], to: 'rejected', needsNote: true },
+      approve: { from: waiting ? ['awaiting_review', 'under_review', 'clarification_required'] : ['under_review'], to: 'approved', needsNote: false },
+      reject: { from: waiting ? ['awaiting_review', 'under_review', 'clarification_required'] : ['awaiting_review', 'under_review'], to: 'rejected', needsNote: true },
     };
     const r = rules[d.action];
     if (!r.from.includes(p.status)) throw new BadRequestException(`Cannot ${d.action.replace('_', ' ')} a prescription that is "${p.status.replace(/_/g, ' ')}"`);
@@ -205,13 +219,18 @@ export class CareService {
       validUntil = d.validUntil ?? plusDays(30);
       if (validUntil < today() || validUntil > plusDays(180)) throw new BadRequestException('Validity must be between today and 180 days from now');
     }
-    return this.db.tx(async (c) => {
+    let orderOut: Awaited<ReturnType<OrdersService['onPrescriptionDecision']>> = { refundId: null };
+    const res = await this.db.tx(async (c) => {
       await c.query(`UPDATE prescriptions SET status=$2::text::prescription_status, reviewed_by=$3, review_note=COALESCE($4, review_note), valid_until=COALESCE($5::date, valid_until), updated_at=now() WHERE id=$1`, [id, r.to, userId, note ?? null, validUntil]);
       await c.query(`INSERT INTO prescription_reviews (prescription_id, reviewer_user_id, action, note) VALUES ($1,$2,$3,$4)`, [id, userId, d.action, note ?? null]);
       if (d.action === 'clarify') await c.query(`INSERT INTO messages (conversation_id, sender_user_id, sender_kind, body) SELECT id,$2,'pharmacist',$3 FROM conversations WHERE prescription_id=$1`, [id, userId, note]);
       await c.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,$2,'prescription',$3)`, [userId, `prescription.${d.action}`, id]);
+      // An order waiting for this prescription is decided together with it: approve dispatches it, reject cancels it and refunds any payment.
+      if (['approve', 'reject', 'clarify'].includes(d.action)) orderOut = await this.orders.onPrescriptionDecision(c, id, d.action as any, note ?? null, userId);
       return { id, status: r.to };
     });
+    await this.orders.notifyPrescriptionDecision(orderOut, d.action);
+    return res;
   }
 
   async pharmacistMessage(userId: string, id: string, body: string) {

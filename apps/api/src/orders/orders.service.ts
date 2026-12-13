@@ -16,7 +16,10 @@ interface Line { inventoryId: string; medicineId: string; name: string; qty: num
 
 const newNumber = () => `TM${new Date().toISOString().slice(2, 10).replace(/-/g, '')}${randomBytes(3).toString('hex').toUpperCase()}`;
 
-export const CUSTOMER_CAN_CANCEL = ['awaiting_payment', 'placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'];
+export const CUSTOMER_CAN_CANCEL = ['awaiting_payment', 'placed', 'prescription_review', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'];
+
+/** Hours a pharmacist has to check the prescription of an order before it is cancelled and refunded. */
+export const reviewHours = () => Math.max(1, Number(process.env.RX_REVIEW_HOURS) || 12);
 
 /** Minutes a pharmacy has to accept a new order before it is cancelled for the customer. */
 export const acceptMinutes = () => Math.max(2, Number(process.env.ORDER_ACCEPT_MINUTES) || 10);
@@ -26,12 +29,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Orders');
   private timer?: NodeJS.Timeout;
   constructor(private readonly db: DbService, private readonly payments: PaymentsService, private readonly settings: SettingsService, private readonly demand: DemandService, private readonly notes: NotificationsService, private readonly dispatch: DispatchService) {}
-  private timer2?: NodeJS.Timeout;
+  private timer2?: NodeJS.Timeout; private timer3?: NodeJS.Timeout;
   onModuleInit() {
     this.timer = setInterval(() => this.expireUnaccepted().catch((e) => this.log.error(`Could not check unanswered orders: ${e.message}`)), 60_000); this.timer.unref();
+    this.timer3 = setInterval(() => this.expireUnreviewed().catch((e) => this.log.error(`Could not check unreviewed prescription orders: ${e.message}`)), 5 * 60_000); this.timer3.unref();
     this.timer2 = setInterval(() => this.passOnDue().catch((e) => this.log.error(`Could not pass on unanswered offers: ${e.message}`)), 5_000); this.timer2.unref();
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.timer2) clearInterval(this.timer2); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.timer2) clearInterval(this.timer2); if (this.timer3) clearInterval(this.timer3); }
 
   /**
    * An order the pharmacy has not accepted in time is cancelled, so the customer is not left waiting. The clock starts when the order became "placed"
@@ -136,7 +140,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     if (!addr) throw new BadRequestException('Choose a delivery address');
     if (addr.lat == null) throw new BadRequestException('This address has no map location. Select a location and save the address again.');
 
-    let pharmacyId: string; let lines: Line[] = []; let prescriptionId: string | null = null; let quotationId: string | null = null; let nearest: Candidate | null = null;
+    let pharmacyId: string; let lines: Line[] = []; let prescriptionId: string | null = null; let quotationId: string | null = null; let nearest: Candidate | null = null; let rxReview = false;
 
     if (d.quotationId) {
       const q = (await c.query(`SELECT q.*, p.user_id, p.status AS rx_status, p.valid_until AS rx_valid_until FROM quotations q JOIN prescriptions p ON p.id=q.prescription_id WHERE q.id=$1 FOR UPDATE OF q`, [d.quotationId])).rows[0];
@@ -150,21 +154,33 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       lines = items.map((i) => ({ inventoryId: i.inventory_id, medicineId: i.medicine_id, name: i.name, qty: i.quantity, price: i.unit_price_paise, mrp: i.mrp_paise, rx: i.requires_prescription }));
     } else {
       if (!d.items?.length) throw new BadRequestException('Your cart is empty');
+      // A prescription uploaded for this order: it was shared with one pharmacy only (with the customer's consent), so the order goes to that pharmacy and never moves on.
+      let rx: any = null;
+      if (d.prescriptionId) {
+        rx = (await c.query(`SELECT id, pharmacy_id, status, valid_until FROM prescriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [d.prescriptionId, userId])).rows[0];
+        if (!rx) throw new NotFoundException('Prescription not found');
+        if (!['awaiting_review', 'under_review', 'clarification_required', 'approved'].includes(rx.status)) throw new BadRequestException('This prescription cannot be used for an order. Upload a new one.');
+        if (rx.status === 'approved' && rx.valid_until < new Date(new Date().toISOString().slice(0, 10))) throw new BadRequestException('This prescription has expired. Upload a new one.');
+        const used = (await c.query(`SELECT 1 FROM orders WHERE prescription_id=$1 AND status NOT IN ('cancelled','refunded','refund_initiated','delivery_failed') LIMIT 1`, [rx.id])).rows[0];
+        if (used) throw new BadRequestException('This prescription is already attached to an order.');
+        prescriptionId = rx.id; rxReview = rx.status !== 'approved';
+      }
       // Delivered as soon as possible and not chosen by the customer: the pharmacy with the shortest delivery time gets the order first.
-      if (d.nearest && !d.scheduledFor) {
+      if (d.nearest && !d.scheduledFor && !rx) {
         nearest = (await this.dispatch.rank(c, { lat: addr.lat, lng: addr.lng }, d.items))[0] ?? null;
         if (!nearest) throw new BadRequestException('No open pharmacy near you has all of these items right now. Please try again shortly.');
       }
-      if (!nearest && !d.pharmacyId) throw new BadRequestException('Your cart is empty');
-      pharmacyId = nearest?.id ?? d.pharmacyId!;
+      if (!nearest && !d.pharmacyId && !rx) throw new BadRequestException('Your cart is empty');
+      pharmacyId = rx ? rx.pharmacy_id : nearest?.id ?? d.pharmacyId!;
       const seen = new Set<string>();
       for (const it of d.items) {
         if (seen.has(it.medicineId)) throw new BadRequestException('Duplicate item in cart'); seen.add(it.medicineId);
         const r = (await c.query(`SELECT i.id, i.selling_price_paise, i.mrp_paise, m.name, m.requires_prescription, m.is_restricted, m.requires_cold_chain FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.pharmacy_id=$1 AND i.medicine_id=$2 AND m.is_active`, [pharmacyId, it.medicineId])).rows[0];
         if (!r) throw new BadRequestException('An item in your cart is no longer sold by this pharmacy');
-        if (r.requires_prescription || r.is_restricted) throw new ForbiddenException(`${r.name} needs a valid prescription verified by a pharmacist. Upload a prescription to order it.`);
+        if (r.is_restricted) throw new ForbiddenException(`${r.name} is a controlled medicine and cannot be ordered online.`);
+        if (r.requires_prescription && !rx) throw new ForbiddenException(`${r.name} needs a valid prescription verified by a pharmacist. Upload a prescription to order it.`);
         if (r.requires_cold_chain) throw new BadRequestException(`${r.name} needs cold storage and can't be delivered yet.`);
-        lines.push({ inventoryId: r.id, medicineId: it.medicineId, name: r.name, qty: it.quantity, price: r.selling_price_paise, mrp: r.mrp_paise, rx: false });
+        lines.push({ inventoryId: r.id, medicineId: it.medicineId, name: r.name, qty: it.quantity, price: r.selling_price_paise, mrp: r.mrp_paise, rx: !!r.requires_prescription });
       }
     }
 
@@ -188,7 +204,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
     // Busy-time pricing applies to deliveries as soon as possible; a booked window always pays the normal fee.
-    return { addr, pharmacyId, lines, prescriptionId, quotationId, itemsTotal, scheduledFor, nearest, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor ? undefined : await this.demand.current()) };
+    return { addr, pharmacyId, lines, prescriptionId, quotationId, rxReview, itemsTotal, scheduledFor, nearest, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor ? undefined : await this.demand.current()) };
   }
 
   async preview(userId: string, d: CheckoutDto) {
@@ -219,7 +235,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       const o = (await c.query(
         `INSERT INTO orders (order_number, user_id, pharmacy_id, address_id, delivery_address, delivery_pincode, delivery_location, payment_method, payment_status, status, payment_expires_at, items_total_paise, delivery_fee_paise, platform_fee_paise, total_paise, prescription_id, quotation_id, idempotency_key)
          VALUES ($1,$2,$3,$4,$5,$6,ST_SetSRID(ST_MakePoint($7,$8),4326)::geography,$16,$17,$18::text::order_status,$19,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-        [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null])).rows[0];
+        [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : p.rxReview ? 'prescription_review' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null])).rows[0];
       if (p.scheduledFor) await c.query(`UPDATE orders SET scheduled_for=$2 WHERE id=$1`, [o.id, p.scheduledFor]);
       if (p.nearest) {
         await c.query(`UPDATE orders SET dispatch_mode='nearest', offer_since=now() WHERE id=$1`, [o.id]);
@@ -232,10 +248,10 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         await c.query(`INSERT INTO order_items (order_id, inventory_id, medicine_id, name, quantity, unit_price_paise, mrp_paise, requires_prescription) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [o.id, l.inventoryId, l.medicineId, l.name, l.qty, l.price, l.mrp, l.rx]);
       }
       if (p.quotationId) await c.query(`UPDATE quotations SET status='ordered' WHERE id=$1`, [p.quotationId]);
-      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$3::text::order_status,$4,$2)`, [o.id, userId, online ? 'awaiting_payment' : 'placed', online ? 'Waiting for payment' : p.scheduledFor ? `Order placed for delivery at ${new Date(p.scheduledFor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Order placed']);
-      return { id: o.id, orderNumber: number, totalPaise: p.totalPaise, pharmacyId: p.pharmacyId };
+      await c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$3::text::order_status,$4,$2)`, [o.id, userId, online ? 'awaiting_payment' : p.rxReview ? 'prescription_review' : 'placed', online ? 'Waiting for payment' : p.rxReview ? 'Order placed. A registered pharmacist is checking your prescription' : p.scheduledFor ? `Order placed for delivery at ${new Date(p.scheduledFor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Order placed']);
+      return { id: o.id, orderNumber: number, totalPaise: p.totalPaise, pharmacyId: p.pharmacyId, rxReview: p.rxReview };
     });
-    if (!online) { await this.dispatch.notifyPharmacy(res.pharmacyId, res.id, res.orderNumber).catch(() => {}); return res; }
+    if (!online) { await this.dispatch.notifyPharmacy(res.pharmacyId, res.id, res.orderNumber, res.rxReview).catch(() => {}); return res; }
     try { return { ...res, payment: await this.payments.startPayment(res.id, res.totalPaise, res.orderNumber) }; }
     catch (e: any) {
       // No mobile number on the account yet: the payment page asks for one and starts the payment. The order keeps its 15-minute hold.
@@ -336,6 +352,67 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     return { status: out.status };
   }
 
+  /**
+   * The pharmacist decided on the prescription of an order that is waiting for it (called by the prescription review, inside its transaction).
+   * Approved: the order is confirmed like an accepted order and the normal packing and delivery steps follow. Rejected: the order is cancelled, the stock is
+   * released, and money already paid is refunded (cash on delivery simply stops). Returns the refund to dispatch after the transaction commits.
+   */
+  async onPrescriptionDecision(c: PoolClient, prescriptionId: string, action: 'approve' | 'reject' | 'clarify', note: string | null, actor: string): Promise<{ refundId: string | null; userId?: string; number?: string; pharmacyId?: string }> {
+    const o = (await c.query(`SELECT * FROM orders WHERE prescription_id=$1 AND status='prescription_review' FOR UPDATE`, [prescriptionId])).rows[0];
+    if (!o) return { refundId: null };
+    const log = (status: string, n: string) => c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$2::text::order_status,$3,$4)`, [o.id, status, n, actor]);
+    if (action === 'approve') {
+      const items = (await c.query(`SELECT inventory_id, quantity FROM order_items WHERE order_id=$1`, [o.id])).rows;
+      for (const i of items) {
+        const r = await c.query(`UPDATE pharmacy_inventory SET quantity = quantity - $2, reserved_quantity = reserved_quantity - $2 WHERE id=$1 AND quantity >= $2 AND reserved_quantity >= $2 RETURNING quantity`, [i.inventory_id, i.quantity]);
+        if (!r.rowCount) throw new BadRequestException('Stock mismatch. Adjust your inventory before approving this order.');
+        await c.query(`INSERT INTO stock_adjustments (inventory_id, delta, quantity_after, reason, actor_user_id) VALUES ($1,$2,$3,$4,$5)`, [i.inventory_id, -i.quantity, r.rows[0].quantity, `Order ${o.order_number} confirmed`, actor]);
+      }
+      await c.query(`UPDATE orders SET status='pharmacy_confirmed', stock_deducted=true WHERE id=$1`, [o.id]);
+      await log('pharmacy_confirmed', 'Prescription verified. Pharmacy confirmed the order');
+      return { refundId: null, userId: o.user_id, number: o.order_number, pharmacyId: o.pharmacy_id };
+    }
+    if (action === 'reject') {
+      const why = `Prescription rejected: ${note ?? 'not valid'}`;
+      await this.release(c, o.id, actor, false);
+      await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [o.id, why]);
+      await log('cancelled', why);
+      const refundId = o.payment_status === 'paid' ? await this.payments.refundOrder(c, o.id, why, actor) : null;
+      return { refundId, userId: o.user_id, number: o.order_number };
+    }
+    return { refundId: null }; // clarify: the order keeps waiting while the pharmacist and the customer talk
+  }
+
+  /** Customer-facing words after a decision on the prescription. */
+  async notifyPrescriptionDecision(out: { refundId: string | null; userId?: string; number?: string; pharmacyId?: string }, action: string) {
+    if (out.refundId) await this.payments.dispatchRefund(out.refundId).catch((e) => this.log.error(`Refund dispatch failed: ${e.message}`));
+    if (!out.userId) return;
+    if (action === 'approve') await this.notes.notify(out.userId, 'order', `Order ${out.number} is confirmed`, 'Your prescription was verified. The pharmacy is preparing your order.', '/orders').catch(() => {});
+    if (action === 'reject') await this.notes.notify(out.userId, 'order', `Order ${out.number} was cancelled`, out.refundId ? 'The pharmacist could not accept the prescription. Your payment will be refunded within 3 to 5 working days.' : 'The pharmacist could not accept the prescription. Nothing was charged.', '/orders').catch(() => {});
+  }
+
+  /** A prescription order nobody checked in time is cancelled and refunded, so money and stock are not held forever. */
+  async expireUnreviewed() {
+    const due = await this.db.query(`SELECT o.id, o.prescription_id AS "rxId" FROM orders o WHERE o.status='prescription_review' AND o.created_at < now() - make_interval(hours => $1)`, [reviewHours()]);
+    for (const { id } of due) {
+      let refundId: string | null = null; let userId: string | null = null; let number = '';
+      await this.db.tx(async (c) => {
+        const o = (await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+        if (o?.status !== 'prescription_review') return;
+        userId = o.user_id; number = o.order_number;
+        const why = 'Nobody checked the prescription in time';
+        await this.release(c, id, null as any, false);
+        await c.query(`UPDATE orders SET status='cancelled', cancel_reason=$2 WHERE id=$1`, [id, why]);
+        await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,'cancelled',$2)`, [id, why]);
+        await c.query(`UPDATE prescriptions SET status='expired', updated_at=now() WHERE id=$1 AND status IN ('awaiting_review','under_review','clarification_required')`, [o.prescription_id]);
+        if (o.payment_status === 'paid') refundId = await this.payments.refundOrder(c, id, why, null as any);
+      });
+      if (!userId) continue;
+      if (refundId) await this.payments.dispatchRefund(refundId).catch((e) => this.log.error(`Refund dispatch failed for ${id}: ${e.message}`));
+      await this.notes.notify(userId, 'order', `Order ${number} was cancelled`, refundId ? 'The pharmacy did not check your prescription in time. Your payment will be refunded within 3 to 5 working days.' : 'The pharmacy did not check your prescription in time. Nothing was charged.', '/orders').catch(() => {});
+    }
+  }
+
   // ---------- pharmacy side ----------
   private async staff(userId: string) {
     const m = await this.db.one<any>(`SELECT s.pharmacy_id FROM pharmacy_staff s JOIN pharmacies p ON p.id=s.pharmacy_id WHERE s.user_id=$1 AND p.verification_status='approved' LIMIT 1`, [userId]);
@@ -346,7 +423,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async pharmacyOrders(userId: string, status?: string) {
     const pharmacyId = await this.staff(userId);
     const rows = await this.db.query(
-      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.scheduled_for AS "scheduledFor", o.prescription_id IS NOT NULL AS "hasPrescription", CASE WHEN o.status='placed' AND o.dispatch_mode='nearest' THEN GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at), COALESCE(o.offer_since, '-infinity')) + make_interval(secs => ${offerSeconds()}) END AS "offerExpiresAt",
+      `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.scheduled_for AS "scheduledFor", o.prescription_id IS NOT NULL AS "hasPrescription", o.prescription_id AS "prescriptionId", CASE WHEN o.status='placed' AND o.dispatch_mode='nearest' THEN GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at), COALESCE(o.offer_since, '-infinity')) + make_interval(secs => ${offerSeconds()}) END AS "offerExpiresAt",
               split_part(u.full_name,' ',1) AS "customerFirstName", o.delivery_pincode AS "deliveryPincode", o.payment_method AS "paymentMethod"
          FROM orders o JOIN users u ON u.id=o.user_id WHERE o.pharmacy_id=$1 AND o.status <> 'awaiting_payment' AND ($2::text IS NULL OR o.status::text=$2) ORDER BY o.created_at DESC LIMIT 100`, [pharmacyId, status ?? null]);
     const ids = rows.map((r) => r.id);
@@ -362,6 +439,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (!o) throw new NotFoundException();
       const log = (status: string, n?: string) => c.query(`INSERT INTO order_status_history (order_id, status, note, actor_user_id) VALUES ($1,$2::text::order_status,$3,$4)`, [id, status, n ?? null, userId]);
 
+      if (o.status === 'prescription_review') throw new BadRequestException('Check the prescription first. Approving or rejecting it decides this order.');
       if (action === 'accept') {
         if (o.status !== 'placed') throw new BadRequestException('Only new orders can be accepted');
         const items = (await c.query(`SELECT inventory_id, quantity FROM order_items WHERE order_id=$1`, [id])).rows;

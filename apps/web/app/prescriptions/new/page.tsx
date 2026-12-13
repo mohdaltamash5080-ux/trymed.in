@@ -22,7 +22,7 @@ export default function NewPrescription() {
   // The prescription always goes to the nearest open pharmacy with a pharmacist on duty; the customer does not pick.
   useEffect(() => { setPharmacyId(eligible[0]?.id ?? ''); }, [eligible[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from checkout: list the medicines in the note and pre-select the cart's pharmacy.
-  useEffect(() => { const sp = new URLSearchParams(window.location.search); if (sp.get('from') !== 'cart') return; const ph = sp.get('pharmacy'); const meds = sp.get('meds'); if (ph) setFromCart(ph); if (meds) setInstructions(`Please quote these medicines: ${meds}`.slice(0, 500)); }, []);
+  useEffect(() => { const sp = new URLSearchParams(window.location.search); if (sp.get('from') !== 'cart') return; const ph = sp.get('pharmacy'); const meds = sp.get('meds'); if (ph) setFromCart(ph); if (meds) setInstructions(`Medicines in this order: ${meds}`.slice(0, 500)); }, []);
   const chosen = eligible[0];
 
   useEffect(() => { if (user) api<any[]>('/patients').then(setPatients).catch(() => {}); }, [user]);
@@ -55,8 +55,8 @@ export default function NewPrescription() {
       const res = await fetch('/api/prescriptions', { method: 'POST', body: fd, credentials: 'include' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(Array.isArray(body.message) ? body.message.join('. ') : body.message || 'Upload failed');
-      if (fromCart) clearRx(fromCart); // the prescription now carries these requests
-      router.push(`/prescriptions/${body.id}`);
+      if (fromCart) router.push(`/checkout?pharmacy=${fromCart}&rx=${body.id}`); // back to checkout: place the order now, the pharmacist checks the prescription after
+      else router.push(`/prescriptions/${body.id}`);
     } catch (err: any) { setError(err.message); setBusy(false); }
   };
 

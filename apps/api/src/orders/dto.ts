@@ -11,6 +11,7 @@ export class CheckoutDto {
   @IsOptional() @IsUUID() pharmacyId?: string;           // required for cart checkout
   @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => CartLineDto) items?: CartLineDto[];
   @IsOptional() @IsUUID() quotationId?: string;           // prescription checkout
+  @IsOptional() @IsUUID() prescriptionId?: string;        // an uploaded prescription that goes with this order; the pharmacist checks it after the order is placed
   @IsIn(['cod', 'online']) paymentMethod: string;
   @IsOptional() @IsString() @MaxLength(64) idempotencyKey?: string;
   @IsOptional() @IsISO8601() scheduledFor?: string;       // start of a delivery window from GET /orders/slots; omitted = as soon as possible

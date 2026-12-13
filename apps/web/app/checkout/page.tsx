@@ -17,7 +17,8 @@ function Checkout() {
   const { user } = useRequireAuth();
   const sp = useSearchParams(); const router = useRouter();
   const { items, clearPharmacy } = useCart(); const { loc, setModalOpen } = useLocation();
-  const pharmacyId = sp.get('pharmacy'); const quotationId = sp.get('quotation');
+  const pharmacyId = sp.get('pharmacy'); const quotationId = sp.get('quotation'); const rxId = sp.get('rx');
+  const [rx, setRx] = useState<any>(null);
   const [addrs, setAddrs] = useState<Addr[] | null>(null); const [addressId, setAddressId] = useState('');
   const [refresh, setRefresh] = useState(0); const [preview, setPreview] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<'cod' | 'online'>('cod'); const [payCfg, setPayCfg] = useState<any>(null);
@@ -26,28 +27,37 @@ function Checkout() {
   const key = useMemo(() => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), []);
   // Prescription-only items cannot be bought directly: they go through a prescription and a pharmacist's quotation. The rest can be ordered now.
   const rxItems = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId && i.requiresPrescription), [items, pharmacyId]);
-  const lines = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId && !i.requiresPrescription).map((i) => ({ medicineId: i.medicineId, quantity: i.qty })), [items, pharmacyId]);
+  // With a prescription attached, prescription medicines are ordered together with it and wait for the pharmacist's check after the order is placed.
+  const rxOk = !!rx && ['awaiting_review', 'under_review', 'clarification_required', 'approved'].includes(rx.status);
+  const lines = useMemo(() => items.filter((i) => i.pharmacyId === pharmacyId && (rxOk || !i.requiresPrescription)).map((i) => ({ medicineId: i.medicineId, quantity: i.qty })), [items, pharmacyId, rxOk]);
   const rxHref = `/prescriptions/new?from=cart&pharmacy=${pharmacyId ?? ''}&meds=${encodeURIComponent(rxItems.map((i) => `${i.name} x${i.qty}`).join(', '))}`;
-  const rxPanel = rxItems.length > 0 && (
+  useEffect(() => { if (user && rxId) api(`/prescriptions/${rxId}`).then(setRx).catch(() => setRx(null)); }, [user, rxId]);
+  const rxPanel = rxItems.length > 0 && (rxOk ? (
+    <section className="card border-brand/30 p-4" aria-label="Prescription attached" data-testid="rx-attached">
+      <h2 className="flex items-center gap-2 font-bold"><FileText size={18} className="text-brand" /> Prescription attached</h2>
+      <p className="mt-1 text-sm">Patient {rx.patientName}. It goes only to <b>{rx.pharmacyName}</b>, the pharmacy you will order from.</p>
+      <ul className="mt-2 list-disc pl-5 text-sm">{rxItems.map((i) => <li key={i.medicineId}>{i.name} × {i.qty}</li>)}</ul>
+      <p className="mt-2 text-xs text-muted">Place your order now. A registered pharmacist checks the prescription, and the order is confirmed and sent for delivery once it is approved. The pharmacist may call you if there is a question. If the prescription cannot be accepted, a cash order is cancelled and an online payment is refunded within 3 to 5 working days.</p>
+    </section>) : (
     <section className="card border-danger/30 p-4" aria-label="Prescription needed">
       <h2 className="flex items-center gap-2 font-bold"><FileText size={18} className="text-danger" /> Prescription needed</h2>
-      <p className="mt-1 text-sm text-muted">{rxItems.length === 1 ? 'This medicine is' : 'These medicines are'} sold only against a valid prescription, so {rxItems.length === 1 ? 'it' : 'they'} cannot be ordered directly. Upload your prescription; a registered pharmacist checks it and sends you a quote to approve.</p>
+      <p className="mt-1 text-sm">{rxItems.length === 1 ? 'This medicine is' : 'These medicines are'} sold only against a valid prescription. Upload your prescription, then place your order. A registered pharmacist checks it, and the order goes out for delivery once it is approved.</p>
       <ul className="mt-2 list-disc pl-5 text-sm">{rxItems.map((i) => <li key={i.medicineId}>{i.name} × {i.qty}</li>)}</ul>
       <Link href={rxHref} className="btn-primary mt-3"><FileText size={16} /> Upload prescription</Link>
-      {lines.length > 0 && <p className="mt-2 text-xs text-muted">The other items in your cart can be ordered now. These stay in your cart until you upload.</p>}
-    </section>);
+      {lines.length > 0 && <p className="mt-2 text-xs text-muted">The other items in your cart can be ordered now without it.</p>}
+    </section>));
 
   const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
   useEffect(() => { if (user) { loadAddrs().catch(() => setAddrs([])); api('/payments/config').then(setPayCfg).catch(() => setPayCfg({ available: false })); } }, [user]);
 
-  const schedPharmacy = pharmacyId ?? preview?.pharmacyId ?? null;
+  const schedPharmacy = rxOk ? null : pharmacyId ?? preview?.pharmacyId ?? null;
   useEffect(() => {
     if (when !== 'later' || !schedPharmacy) return;
     api(`/orders/slots?pharmacyId=${schedPharmacy}`).then((r) => { setSlotDays(r.days); setDayIdx((i) => (r.days[i]?.slots.length ? i : Math.max(0, r.days.findIndex((d: any) => d.slots.length)))); }).catch((e) => setError(e.message));
   }, [when, schedPharmacy]);
-  const scheduledFor = when === 'later' && slot ? slot : undefined;
+  const scheduledFor = !rxOk && when === 'later' && slot ? slot : undefined;
   // Delivered as soon as possible: the order goes to the pharmacy with the shortest delivery time, not necessarily the one the items were added from.
-  const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}), ...(!quotationId && !scheduledFor ? { nearest: true } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor]);
+  const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : rxOk ? { addressId, items: lines, prescriptionId: rxId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}), ...(!quotationId && !rxOk && !scheduledFor ? { nearest: true } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor, rxOk, rxId]);
   useEffect(() => {
     if (!addressId || (!quotationId && !lines.length)) { setPreview(null); return; }
     let off = false; setError('');
@@ -98,7 +108,7 @@ function Checkout() {
             </form>) : <button className="mt-3 text-sm font-semibold text-brand hover:underline" onClick={() => setAdding(true)}>+ Add a new address</button>}
         </section>
         <MapPicker open={mapOpen} initial={pin ?? loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setPin({ lat: p.lat, lng: p.lng, label: p.locality || p.line.split(',')[0] || 'selected spot' }); setForm((f) => ({ ...f, line1: p.line || f.line1, pincode: p.pincode || f.pincode })); }} />
-        <section className="card p-4">
+        {!rxOk && <section className="card p-4">
           <h2 className="font-bold">Delivery time</h2>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'now' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'now'} onChange={() => { setWhen('now'); setSlot(''); }} /><span><b>As soon as possible</b><br /><span className="text-xs text-muted">Delivered as soon as the pharmacy has packed it and a delivery partner is free. When many people are ordering it can take longer and the delivery fee may be higher.</span></span></label>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'later' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'later'} onChange={() => setWhen('later')} /><span><b>Schedule for later</b><br /><span className="text-xs text-muted">Pick a one-hour window up to 2 days ahead. Scheduled orders pay the normal delivery fee, even in busy times.</span></span></label>
@@ -111,7 +121,7 @@ function Checkout() {
                 <button key={sl.startsAt} type="button" role="radio" aria-checked={slot === sl.startsAt} onClick={() => setSlot(sl.startsAt)} className={`rounded border px-2 py-2 text-sm ${slot === sl.startsAt ? 'border-brand bg-mint font-semibold text-brand-dark' : 'border-line'}`}>{slotLabel(sl.startsAt, sl.endsAt)}</button>))}</div>
               <p className="mt-2 text-xs text-muted">{slot ? `Your order will be delivered ${whenLabel(slot)}. You can cancel any time before the delivery partner picks it up.` : 'Choose a window.'}</p>
             </div>))}
-        </section>
+        </section>}
         <section className="card p-4">
           <h2 className="font-bold">Payment</h2>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${method === 'cod' ? 'border-brand' : 'border-line'}`}><input type="radio" name="pm" checked={method === 'cod'} onChange={() => setMethod('cod')} className="mt-1" /><span><b>Cash on delivery</b><br /><span className="text-muted">Pay the delivery partner when your medicines arrive.</span></span></label>

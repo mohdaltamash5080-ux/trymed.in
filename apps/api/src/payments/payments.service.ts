@@ -49,7 +49,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   /** Idempotent. If the order was already cancelled/expired when the money arrives, the payment is refunded automatically. */
   async markPaid(orderId: string, providerOrderId: string, providerPaymentId: string, method: string | null, amountPaise?: number) {
-    let placed: { pharmacyId: string; number: string } | null = null;
+    let placed: { pharmacyId: string; number: string; rx: boolean } | null = null;
     const refundId = await this.db.tx(async (c) => {
       const o = (await c.query(`SELECT * FROM orders WHERE id=$1 FOR UPDATE`, [orderId])).rows[0];
       const p = (await c.query(`SELECT * FROM payments WHERE order_id=$1 AND provider_order_id=$2 FOR UPDATE`, [orderId, providerOrderId])).rows[0];
@@ -58,9 +58,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (p.status === 'paid') return null;
       await c.query(`UPDATE payments SET status='paid', provider_payment_id=$2, method=$3, paid_at=now(), failure_reason=NULL WHERE id=$1`, [p.id, providerPaymentId, method]);
       if (o.status === 'awaiting_payment') {
-        await c.query(`UPDATE orders SET status='placed', payment_status='paid', payment_expires_at=NULL WHERE id=$1`, [o.id]);
-        await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,'placed','Payment received. Order placed')`, [o.id]);
-        placed = { pharmacyId: o.pharmacy_id, number: o.order_number };
+        // An order with a prescription that is not yet verified waits for the pharmacist's check; it is dispatched only after approval.
+        const rxPending = !!o.prescription_id && !o.quotation_id && !!(await c.query(`SELECT 1 FROM prescriptions WHERE id=$1 AND status<>'approved'`, [o.prescription_id])).rows[0];
+        const next = rxPending ? 'prescription_review' : 'placed';
+        await c.query(`UPDATE orders SET status=$2::text::order_status, payment_status='paid', payment_expires_at=NULL WHERE id=$1`, [o.id, next]);
+        await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,$2::text::order_status,$3)`, [o.id, next, rxPending ? 'Payment received. A registered pharmacist is checking your prescription' : 'Payment received. Order placed']);
+        placed = { pharmacyId: o.pharmacy_id, number: o.order_number, rx: rxPending };
         return null;
       }
       // Order is no longer payable (expired or cancelled): give the money back.
@@ -68,7 +71,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return this.refundOrder(c, o.id, 'Payment received after the order was cancelled', null);
     });
     if (refundId) await this.dispatchRefund(refundId);
-    if (placed) await this.dispatch.notifyPharmacy((placed as any).pharmacyId, orderId, (placed as any).number).catch(() => {});
+    if (placed) await this.dispatch.notifyPharmacy((placed as any).pharmacyId, orderId, (placed as any).number, (placed as any).rx).catch(() => {});
     return { ok: true };
   }
 

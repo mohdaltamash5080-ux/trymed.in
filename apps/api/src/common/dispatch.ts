@@ -129,9 +129,9 @@ export class DispatchService {
   }
 
   /** Tells everyone who works at the pharmacy that an order is waiting for an answer. */
-  async notifyPharmacy(pharmacyId: string, orderId: string, orderNumber: string) {
+  async notifyPharmacy(pharmacyId: string, orderId: string, orderNumber: string, rxReview = false) {
     const staff = await this.db.query(`SELECT DISTINCT user_id FROM pharmacy_staff WHERE pharmacy_id=$1`, [pharmacyId]);
     const secs = offerSeconds();
-    await Promise.all(staff.map((s: any) => this.notes.notify(s.user_id, 'order', `New order ${orderNumber}`, `Accept it within ${secs} seconds or it goes to the next nearest pharmacy.`, '/partner/orders').catch(() => {})));
+    await Promise.all(staff.map((s: any) => this.notes.notify(s.user_id, 'order', rxReview ? `Prescription order ${orderNumber}` : `New order ${orderNumber}`, rxReview ? 'Check the prescription, then approve or reject the order.' : `Accept it within ${secs} seconds or it goes to the next nearest pharmacy.`, rxReview ? '/partner/prescriptions' : '/partner/orders').catch(() => {})));
   }
 }
