@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { distance } from '@/lib/format';
+import { OrderAgain } from '@/components/OrderAgain';
 import { SearchBar } from '@/components/SearchBar';
 import { CalendarClock, FileUp, Headset, MapPin, RotateCcw, Search, Store } from 'lucide-react';
 import { api, Category, Medicine } from '@/lib/api';
@@ -113,12 +114,7 @@ export default function Home() {
         </section>
       )}
 
-      {user && (
-        <section className="mt-10">
-          <h2 className="section-title mb-3">Order again</h2>
-          <Link href="/orders" className="card flex items-center justify-between p-4 text-sm"><span>See your past orders and reorder in one tap.</span><span className="font-semibold text-brand">Your orders</span></Link>
-        </section>
-      )}
+      {user && <div className="mt-10"><OrderAgain /></div>}
     </>
   );
 }

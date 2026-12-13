@@ -6,6 +6,7 @@ import { useLocation } from '@/lib/location';
 import { freeDeliveryProgress, useDeliveryTerms } from '@/lib/deliveryTerms';
 import { discountPct, rupees } from '@/lib/format';
 import { EmptyCartArt } from '@/components/EmptyCartArt';
+import { OrderAgain } from '@/components/OrderAgain';
 
 function CartSkeleton() {
   return (
@@ -30,6 +31,7 @@ export default function Cart() {
       <h1 className="mt-4 text-xl font-bold">Nothing in your cart yet</h1>
       <p className="mt-1 text-sm text-muted">Search for a medicine, or upload a prescription. A pharmacy near you takes it from there.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-3"><Link href="/search" className="btn-primary">Start shopping</Link><Link href="/prescriptions/new" className="btn-outline"><FileText size={16} /> Upload prescription</Link></div>
+      <div className="mt-10 w-full max-w-3xl text-left"><OrderAgain /></div>
     </div>
   );
   const groups = Object.values(items.reduce<Record<string, typeof items>>((g, i) => ((g[i.pharmacyId] ||= []).push(i), g), {}));
@@ -86,6 +88,7 @@ export default function Cart() {
             </section>);
         })}
       </div>
+      <div className="mt-8"><OrderAgain title="Order again" /></div>
     </div>
   );
 }
