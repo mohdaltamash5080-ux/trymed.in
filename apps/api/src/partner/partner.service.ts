@@ -14,6 +14,11 @@ export interface Membership { pharmacyId: string; staffRole: StaffRole; status: 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const DOC_KINDS = ['drug_licence', 'pharmacist_registration', 'business_registration', 'gst', 'store_photo', 'other'];
 
+/** Everyday medicines (lower case) offered as a starting list. Only names that exist in the imported catalogue. */
+const POPULAR_NAMES = ['dolo 650 tablet', 'dolo 500 tablet', 'calpol 500mg tablet', 'crocin advance tablet', 'crocin 1000mg tablet', 'combiflam tablet',
+  'cetzine tablet', 'okacet tablet', 'benadryl syrup', 'vicks action 500 advanced tablet', 'cheston cold tablet', 'grilinctus syrup', 'ascoril ls syrup',
+  'pan 40 tablet', 'rantac 150 tablet', 'cyclopam tablet', 'glycomet 500 sr tablet', 'telma 40 tablet', 'amlodac 5 tablet', 'ecosprin 75 tablet', 'betadine 5% ointment'];
+
 @Injectable()
 export class PartnerService {
   constructor(private readonly db: DbService, private readonly storage: StorageService) {}
@@ -115,6 +120,20 @@ export class PartnerService {
          FROM medicines m JOIN (SELECT id FROM starts UNION SELECT id FROM inname UNION SELECT id FROM anyfield) x ON x.id = m.id
         ORDER BY (lower(m.name) = $1) DESC, (lower(m.name) LIKE $1 || '%') DESC, (${inName}) DESC, similarity(lower(m.name), $1) DESC, length(m.name), m.name
         LIMIT 30`, [term, pharmacyId, ...c.params]);
+  }
+
+  /** Common everyday medicines that exist in the catalogue, so a new shop can list its real stock in one pass. Prices are the catalogue's reference MRP; the shop confirms them. */
+  async popular(userId: string) {
+    const { pharmacyId } = await this.membership(userId);
+    return this.db.query(
+      `SELECT * FROM (
+         SELECT m.id, m.name, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription", m.reference_price_paise AS "referencePricePaise",
+                c.name AS category, c.id AS "categoryId", array_position($1::text[], lower(m.name)) AS ord,
+                row_number() OVER (PARTITION BY lower(m.name) ORDER BY m.reference_price_paise NULLS LAST) AS rn,
+                EXISTS (SELECT 1 FROM pharmacy_inventory i WHERE i.medicine_id=m.id AND i.pharmacy_id=$2) AS "alreadyListed"
+           FROM medicines m LEFT JOIN medicine_categories c ON c.id=m.category_id
+          WHERE m.is_active AND NOT m.is_demo AND NOT m.is_restricted AND lower(m.name) = ANY($1::text[]) AND m.reference_price_paise IS NOT NULL) t
+        WHERE rn <= 2 ORDER BY "categoryId" NULLS LAST, ord, "packSize"`, [POPULAR_NAMES, pharmacyId]);
   }
 
   inventory(pharmacyId: string, q = '') {

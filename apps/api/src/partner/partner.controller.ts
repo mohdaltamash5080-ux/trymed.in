@@ -23,6 +23,7 @@ export class PartnerController {
   @Get('overview') overview(@CurrentUser() u: U) { return this.svc.overview(u.id); }
   @Get('catalogue') catalogue(@CurrentUser() u: U, @Query('q') q?: string) { return this.svc.catalogue(u.id, q); }
 
+  @Get('popular-medicines') popular(@CurrentUser() u: U) { return this.svc.popular(u.id); }
   @Get('inventory') async inventory(@CurrentUser() u: U, @Query('q') q?: string) {
     const m = await this.svc.membership(u.id); return this.svc.inventory(m.pharmacyId, q);
   }

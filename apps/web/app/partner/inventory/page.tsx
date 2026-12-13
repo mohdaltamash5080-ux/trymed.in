@@ -5,6 +5,7 @@ import { Download, History, Plus, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
 import { rupees } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
+import { PopularMedicines } from '@/components/PopularMedicines';
 
 interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; alreadyListed: boolean; manufacturer?: string | null; requiresColdChain?: boolean; referencePricePaise?: number | null }
 interface Item { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; sellingPricePaise: number; quantity: number; reserved: number; isAvailable: boolean; nearestExpiry: string | null }
@@ -13,7 +14,7 @@ export default function Inventory() {
   const { user } = useRequireAuth();
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [adding, setAdding] = useState(false); const [cat, setCat] = useState<Cat[]>([]); const [cq, setCq] = useState('');
+  const [adding, setAdding] = useState(false); const [popular, setPopular] = useState(false); const [cat, setCat] = useState<Cat[]>([]); const [cq, setCq] = useState('');
   const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState(''); const [price, setPrice] = useState(''); const [mrp, setMrp] = useState('');
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
@@ -79,12 +80,15 @@ export default function Inventory() {
         <div><h1 className="text-xl font-bold">Inventory</h1><Link href="/partner/dashboard" className="text-sm text-brand hover:underline">← Dashboard</Link></div>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={() => { setAdding(!adding); setPick(null); }}><Plus size={16} /> Add product</button>
+          <button className="btn-outline" onClick={() => setPopular(!popular)}>Popular medicines</button>
           <label className="btn-outline cursor-pointer"><Upload size={16} /> Import CSV<input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
           <a className="btn-outline" href="/api/partner/inventory-export.csv"><Download size={16} /> Export CSV</a>
         </div>
       </div>
       {msg && <p role="status" className={`rounded border p-2 text-sm ${msg.ok ? 'border-brand/30 bg-brand-mint text-brand' : 'border-danger/30 bg-danger/5 text-danger'}`}>{msg.text}</p>}
       {importErrors.length > 0 && <ul className="card max-h-40 overflow-auto p-3 text-xs text-danger">{importErrors.map((e) => <li key={e.row}>Row {e.row}: {e.message}</li>)}</ul>}
+
+      {popular && <PopularMedicines onDone={(text, ok) => { setMsg({ ok, text }); if (ok) setPopular(false); load(); }} />}
 
       {adding && (
         <div className="card space-y-3 p-4">
