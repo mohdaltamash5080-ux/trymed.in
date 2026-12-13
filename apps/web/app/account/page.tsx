@@ -9,6 +9,7 @@ import { useLocation } from '@/lib/location';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 import { MAPS_KEY } from '@/lib/maps';
 import { MapPicker } from '@/components/MapPicker';
+import { PushToggle } from '@/components/PushToggle';
 
 interface Addr { id: string; label: 'home' | 'work' | 'other'; line1: string; line2: string | null; locality: string | null; city: string | null; pincode: string; isDefault: boolean; lat: number | null; lng: number | null }
 const PLACEHOLDER_NAME = 'TRYMED customer';
@@ -75,6 +76,7 @@ export default function Account() {
         {msg && <p role="status" className="mt-3 text-sm font-medium text-brand">{msg}</p>}
       </section>
 
+      <PushToggle />
       <nav aria-label="Account shortcuts" className="grid grid-cols-2 gap-3">
         {links.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className="card flex items-center gap-3 p-3.5 text-sm font-semibold">

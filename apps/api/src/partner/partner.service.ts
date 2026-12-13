@@ -77,7 +77,9 @@ export class PartnerService {
               opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", is_demo AS "isDemo",
               weekly_hours AS "weeklyHours", special_days AS "specialDays"
          FROM pharmacies WHERE id=$1`, [m.pharmacyId]);
-    const documents = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt" FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
+    const rows = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt", storage_key FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
+    const lost = await this.storage.missing(rows.map((r: any) => r.storage_key));
+    const documents = rows.map(({ storage_key, ...d }: any) => ({ ...d, missing: lost.has(storage_key) })); // a missing file must be uploaded again
     return { pharmacy: ph, staffRole: m.staffRole, documents };
   }
 

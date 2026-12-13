@@ -34,7 +34,7 @@ export default function Dashboard() {
   if (none) return <div className="card mx-auto max-w-md p-6 text-center"><p className="font-semibold">You do not have a pharmacy application yet.</p><Link href="/partner/register" className="btn-primary mt-3">Start application</Link></div>;
   if (!me) return error ? <p role="alert" className="text-danger">{error}</p> : <div className="skeleton h-40" />;
   const ph = me.pharmacy; const approved = ph.status === 'approved';
-  const have = new Set(me.documents.map((d: any) => d.kind));
+  const have = new Set(me.documents.filter((d: any) => !d.missing).map((d: any) => d.kind)); const lostDocs = me.documents.filter((d: any) => d.missing);
   const Stat = ({ label, value, note }: { label: string; value: any; note?: string }) => <div className="card p-3"><div className="text-2xl font-extrabold">{value}</div><div className="text-xs text-muted">{label}</div>{note && <div className="text-[11px] text-muted">{note}</div>}</div>;
 
   return (
@@ -55,6 +55,7 @@ export default function Dashboard() {
       {!['approved', 'rejected', 'suspended'].includes(ph.status) && (
         <section className="card p-4">
           <h2 className="font-bold">Documents</h2>
+          {lostDocs.length > 0 && <p role="alert" className="mt-2 rounded border border-danger/40 bg-danger/5 p-2.5 text-sm text-danger" data-testid="docs-lost">We lost {lostDocs.length === 1 ? 'one file' : `${lostDocs.length} files`} you uploaded earlier ({Array.from(new Set(lostDocs.map((d: any) => String(d.kind).replace(/_/g, ' ')))).join(', ')}) during a server update. Please upload {lostDocs.length === 1 ? 'it' : 'them'} again below. Sorry for the trouble.</p>}
           <p className="text-sm text-muted">A drug licence and pharmacist registration are required. PDF, JPG or PNG, up to 5 MB. Files are stored privately and shown only to trymed reviewers.</p>
           <ul className="mt-2 text-sm">{KINDS.map(([k, l]) => <li key={k} className="flex items-center gap-2 py-0.5">{have.has(k) ? <CheckCircle2 size={14} className="text-brand" /> : <span className="h-3.5 w-3.5 rounded-full border border-line" />}{l}</li>)}</ul>
           <div className="mt-3 flex flex-wrap items-center gap-2">

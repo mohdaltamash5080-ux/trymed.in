@@ -39,9 +39,10 @@ export class AdminController {
     const [licences, pharmacists, documents] = await Promise.all([
       this.db.query(`SELECT licence_number AS "licenceNumber", valid_until::text AS "validUntil" FROM pharmacy_licences WHERE pharmacy_id=$1`, [id]),
       this.db.query(`SELECT name, registration_number AS "registrationNumber" FROM pharmacists WHERE pharmacy_id=$1`, [id]),
-      this.db.query(`SELECT id, kind, original_name AS "originalName", mime, size_bytes AS "sizeBytes" FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [id]),
+      this.db.query(`SELECT id, kind, original_name AS "originalName", mime, size_bytes AS "sizeBytes", storage_key FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [id]),
     ]);
-    return { ...ph, licences, pharmacists, documents }; // bank account number is never returned
+    const lost = await this.storage.missing(documents.map((d: any) => d.storage_key));
+    return { ...ph, licences, pharmacists, documents: documents.map(({ storage_key, ...d }: any) => ({ ...d, missing: lost.has(storage_key) })) }; // bank account number is never returned
   }
 
   /** Streams a private document to an authenticated admin only; each access is audit-logged. */

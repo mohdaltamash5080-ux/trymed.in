@@ -19,6 +19,17 @@ export class StorageService {
     return key;
   }
 
+  /** Which of these keys have no stored file any more (for example, files saved on the server disk before they were kept in the database). */
+  async missing(keys: string[]): Promise<Set<string>> {
+    const out = new Set<string>(); if (!keys.length) return out;
+    const have = new Set((await this.db.query(`SELECT key FROM stored_files WHERE key = ANY($1::text[])`, [keys])).map((r: any) => r.key));
+    for (const k of keys) {
+      if (have.has(k) || !/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(k)) { if (!have.has(k)) out.add(k); continue; }
+      try { await fs.access(path.join(this.dir, k)); } catch { out.add(k); }
+    }
+    return out;
+  }
+
   async read(key: string): Promise<Buffer> {
     if (!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(key)) throw new Error('bad storage key');
     const row = await this.db.one<any>(`SELECT data FROM stored_files WHERE key=$1`, [key]);

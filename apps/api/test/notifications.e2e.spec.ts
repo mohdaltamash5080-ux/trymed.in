@@ -75,4 +75,26 @@ describe('Notifications', () => {
     expect((await a.get('/notifications')).body.items.some((x: any) => x.title === 'New reply from TRYMED support')).toBe(true);
     await db.query(`DELETE FROM support_tickets WHERE id=$1`, [t.id]);
   });
+  it('sends to the browser too: subscribe, send once, honour the preference, drop dead subscriptions', async () => {
+    const key = (await a.get('/notifications/web-push/key').expect(200)).body.publicKey; expect(key).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+    await a.post('/notifications/web-push/subscribe').send({ endpoint: 'http://insecure.example/x', p256dh: 'k', auth: 'a' }).expect(400);
+    const endpoint = `https://push.example.test/${stamp}`;
+    await a.post('/notifications/web-push/subscribe').send({ endpoint, p256dh: 'pk', auth: 'au' }).expect(200);
+    expect((await a.post('/notifications/web-push/status').send({ endpoint })).body.subscribed).toBe(true);
+    expect((await b.post('/notifications/web-push/status').send({ endpoint })).body.subscribed).toBe(false);
+    await db.query(`DELETE FROM push_tokens WHERE user_id=$1`, [userA]); await db.query(`UPDATE notifications SET pushed_at=now() WHERE pushed_at IS NULL`);
+    await svc.notify(userA, 'test', 'Web hello', 'Body', '/orders/1');
+    const got: any[] = []; const web = async (sub: any, payload: string) => { got.push({ sub, payload: JSON.parse(payload) }); };
+    await svc.flush(async () => [], web);
+    expect(got).toHaveLength(1); expect(got[0].sub.endpoint).toBe(endpoint); expect(got[0].payload).toMatchObject({ title: 'Web hello', body: 'Body', link: '/orders/1' });
+    await svc.flush(async () => [], web); expect(got).toHaveLength(1); // already sent
+    await db.query(`UPDATE customer_profiles SET notification_prefs = jsonb_set(notification_prefs,'{push}','false') WHERE user_id=$1`, [userA]);
+    await svc.notify(userA, 'test', 'Muted web', 'x'); await svc.flush(async () => [], web); expect(got).toHaveLength(1);
+    await db.query(`UPDATE customer_profiles SET notification_prefs = jsonb_set(notification_prefs,'{push}','true') WHERE user_id=$1`, [userA]);
+    await svc.notify(userA, 'test', 'Dead', 'x'); await svc.flush(async () => [], async () => { throw Object.assign(new Error('gone'), { statusCode: 410 }); });
+    expect((await a.post('/notifications/web-push/status').send({ endpoint })).body.subscribed).toBe(false);
+    await a.post('/notifications/web-push/subscribe').send({ endpoint, p256dh: 'pk', auth: 'au' }).expect(200);
+    await a.post('/notifications/web-push/unsubscribe').send({ endpoint }).expect(200);
+    expect((await a.post('/notifications/web-push/status').send({ endpoint })).body.subscribed).toBe(false);
+  });
 });

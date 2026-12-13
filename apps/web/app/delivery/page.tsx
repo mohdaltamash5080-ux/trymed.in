@@ -51,12 +51,11 @@ function Pending({ me, reload }: { me: any; reload: () => void }) {
 }
 
 function Dashboard({ me, reload }: { me: any; reload: () => void }) {
-  const [jobs, setJobs] = useState<any[]>([]); const [cur, setCur] = useState<any>(null); const [earn, setEarn] = useState<any>(null); const [cash, setCash] = useState<any>(null);
+  const [jobs, setJobs] = useState<any[]>([]); const [cur, setCur] = useState<any>(null);
   const [err, setErr] = useState(''); const [otp, setOtp] = useState(''); const watch = useRef<number | null>(null);
   const refresh = useCallback(async () => {
     const c = await api('/delivery/current').catch(() => null); setCur(c?.orderId ? c : null);
     if (me.isOnline && !c?.orderId) setJobs(await api('/delivery/jobs').catch(() => [])); else setJobs([]);
-    setEarn(await api('/delivery/earnings').catch(() => null)); setCash(await api('/delivery/cash').catch(() => null));
   }, [me.isOnline]);
   useEffect(() => { refresh(); const t = setInterval(refresh, 8000); return () => clearInterval(t); }, [refresh]);
   useEffect(() => { // share position while online
@@ -105,10 +104,6 @@ function Dashboard({ me, reload }: { me: any; reload: () => void }) {
                 <p><b>{rupees(j.earningPaise)}</b> earning{j.collectCash && <> · collect {rupees(j.cashToCollectPaise)} cash</>}</p>
                 <button className="btn-primary mt-1 w-full" onClick={() => run(() => api(`/delivery/jobs/${j.orderId}/accept`, { method: 'POST', body: '{}' }))}>Accept delivery</button></li>))}</ul>)}
           <p className="mt-2 text-xs text-muted">Order contents are not shown to delivery partners.</p></section>)}
-      {cash && cash.collectedPaise > 0 && <section className="card p-4 text-sm" aria-label="Cash to hand over"><h2 className="font-bold">Cash to hand over</h2><p className="mt-1">Collected on COD orders: <b>{rupees(cash.collectedPaise)}</b> · handed over: <b>{rupees(cash.depositedPaise)}</b></p><p className="mt-1 text-base">Still to hand over: <b>{rupees(cash.outstandingPaise)}</b></p><p className="mt-1 text-xs text-muted">Hand cash over as instructed by TRYMED. Finance records each hand-over here.</p></section>}
-      {earn && <section className="card p-4" aria-label="Earnings"><h2 className="flex items-center gap-2 font-bold"><Wallet size={18} className="text-brand" /> Earnings</h2>
-        <p className="mt-1 text-sm">Today: <b>{rupees(earn.today.paise)}</b> ({earn.today.trips} deliveries) · Last 7 days: <b>{rupees(earn.week.paise)}</b> ({earn.week.trips})</p>
-        <p className="mt-1 text-xs text-muted">Your earning for a delivery depends on the value of the order: bigger orders pay more. Payouts are not automated yet.</p></section>}
     </div>
   );
 }

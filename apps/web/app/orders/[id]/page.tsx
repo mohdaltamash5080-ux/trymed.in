@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { dateTime, ORDER_STATUS, rupees, whenLabel } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 import { useCart } from '@/lib/cart';
+import { PushToggle } from '@/components/PushToggle';
 import { useRouter } from 'next/navigation';
 
 function Detail() {
@@ -46,6 +47,7 @@ function Detail() {
     <div className="mx-auto max-w-2xl space-y-4">
       {placed && <p role="status" className="rounded border border-brand/30 bg-brand-mint p-3 text-sm font-semibold text-brand">{o.status === 'prescription_review' ? 'Order placed. The pharmacist will check your prescription next.' : 'Order placed. The pharmacy will confirm it shortly.'}</p>}
       <div><h1 className="text-xl font-bold">Order {o.orderNumber}</h1><p className="text-sm text-muted">{o.pharmacyName} · {dateTime(o.createdAt)}</p>{o.scheduledFor && !['delivered', 'cancelled', 'refunded', 'refund_initiated'].includes(o.status) && <p className="mt-1 inline-block rounded bg-mint px-2 py-0.5 text-sm font-semibold text-brand-dark">Scheduled delivery: {whenLabel(o.scheduledFor)}</p>}</div>
+      {!['delivered', 'cancelled', 'refunded', 'delivery_failed'].includes(o.status) && <PushToggle />}
       <section className="card p-4" aria-label="Order progress">
         {o.status === 'awaiting_payment' ? <div className="space-y-2"><p className="font-semibold">Waiting for payment</p><p className="text-sm text-muted">Your items are held for a short time. The pharmacy sees the order only after payment.</p><Link className="btn-primary" href={`/orders/${id}/pay`}>Pay now</Link></div>
           : refunding ? <div className="space-y-1"><p className="flex items-center gap-2 font-semibold text-danger"><XCircle size={18} /> Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</p><p className="text-sm">{o.status === 'refunded' ? `Refund of ${rupees(o.totalPaise)} processed to your original payment method.` : `Refund of ${rupees(o.totalPaise)} initiated. It is processed to your original payment method, usually within 3 to 5 working days; your bank sets when it shows.`}</p></div>

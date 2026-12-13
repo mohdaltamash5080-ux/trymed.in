@@ -52,7 +52,9 @@ export default function AdminPharmacies() {
             <div><h3 className="text-sm font-bold">Drug licence</h3>{sel.licences.map((l: any) => <p key={l.licenceNumber} className="text-sm">{l.licenceNumber} · valid until {l.validUntil}</p>)}</div>
             <div><h3 className="text-sm font-bold">Registered pharmacist</h3>{sel.pharmacists.map((p: any) => <p key={p.registrationNumber} className="text-sm">{p.name} · {p.registrationNumber}</p>)}</div>
             <div><h3 className="text-sm font-bold">Documents</h3>
-              {sel.documents.length === 0 ? <p className="text-sm text-danger">No documents uploaded.</p> : <ul className="mt-1 space-y-1">{sel.documents.map((d: any) => <li key={d.id}><a className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline" target="_blank" rel="noopener noreferrer" href={`/api/admin/documents/${d.id}/file`}><FileText size={14} />{d.kind.replace(/_/g, ' ')} — {d.originalName}</a></li>)}</ul>}
+              {sel.documents.length === 0 ? <p className="text-sm text-danger">No documents uploaded.</p> : <ul className="mt-1 space-y-1">{sel.documents.map((d: any) => <li key={d.id}>{d.missing
+                ? <span className="inline-flex items-center gap-1.5 text-sm text-danger"><FileText size={14} />{d.kind.replace(/_/g, ' ')} — {d.originalName}: file lost, ask the pharmacy to upload it again</span>
+                : <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline" target="_blank" rel="noopener noreferrer" href={`/api/admin/documents/${d.id}/file`}><FileText size={14} />{d.kind.replace(/_/g, ' ')} — {d.originalName}</a>}</li>)}</ul>}
               <p className="mt-1 text-xs text-muted">Each document view is recorded in the audit log.</p></div>
             {sel.isDemo && <p className="rounded bg-brand-mint p-2 text-xs text-brand">Demonstration record — fictional business.</p>}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
