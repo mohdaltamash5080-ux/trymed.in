@@ -1,26 +1,30 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { DbService } from '../db/db.service';
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 
 /**
- * Private local file storage for development. Files are never served statically.
- * Production should swap this for private object storage with expiring signed URLs.
+ * Private file storage. Files are kept in the database so they survive restarts and deploys (the server disk does not),
+ * and are never served statically. Files saved before this change are still read from the old disk folder if present.
  */
 @Injectable()
 export class StorageService {
+  constructor(private readonly db: DbService) {}
   private get dir() { return path.resolve(process.env.STORAGE_DIR || './storage-private'); }
 
   async save(buf: Buffer, ext: string): Promise<string> {
     const key = `${randomUUID()}${ext}`;
-    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(this.dir, key), buf, { mode: 0o600 });
+    await this.db.query(`INSERT INTO stored_files (key, data) VALUES ($1,$2)`, [key, buf]);
     return key;
   }
 
-  read(key: string): Promise<Buffer> {
+  async read(key: string): Promise<Buffer> {
     if (!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(key)) throw new Error('bad storage key');
-    return fs.readFile(path.join(this.dir, key));
+    const row = await this.db.one<any>(`SELECT data FROM stored_files WHERE key=$1`, [key]);
+    if (row) return row.data;
+    try { return await fs.readFile(path.join(this.dir, key)); }
+    catch { throw new NotFoundException('This file is no longer stored. Ask the uploader to send it again.'); }
   }
 }
 

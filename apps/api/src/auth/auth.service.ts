@@ -158,8 +158,8 @@ export class AuthService {
     await this.db.query(`DELETE FROM patient_profiles WHERE user_id=$1`, [userId]);
     await this.db.query(`UPDATE refresh_sessions SET revoked_at=now() WHERE user_id=$1`, [userId]);
     await this.db.query(
-      `UPDATE users SET full_name='Deleted user', mobile=NULL, email=NULL, password_hash=NULL, google_sub=NULL, deleted_at=now() WHERE id=$1`, [userId]);
-    await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'account.delete','user',$1)`, [userId]);
+      `UPDATE users SET full_name='Deleted user', mobile=NULL, email='deleted-'||id::text||'@deleted.invalid', password_hash=NULL, google_sub=NULL, deleted_at=now() WHERE id=$1`, [userId]);
+    await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1::uuid,'account.delete','user',$1::text)`, [userId]);
   }
 
   async me(userId: string, mfaVerified = false): Promise<SessionUser> {
