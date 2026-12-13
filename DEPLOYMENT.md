@@ -128,3 +128,6 @@ If both are configured, `SMS_PROVIDER` (`fast2sms` or `sms-gate`) picks one; the
 
 ## Medicine name list
 The API image contains `db/data/indian_medicine_data.csv.gz` (MIT licence, attribution in `db/data/`). To load it into the catalogue set `IMPORT_MEDICINES=1` on the API service and redeploy: it runs in the background after the migrations, takes a minute or two, and adds roughly 170 MB to the database (check your plan's disk limit first). It is safe to repeat, so remove the variable afterwards. Imported medicines are all prescription-only; an admin can mark genuinely over-the-counter ones in the catalogue.
+
+### Creating or recovering the super admin without a shell (free Render plan)
+In the API service's Environment settings, add `CREATE_ADMIN=1`, `ADMIN_EMAIL`, `ADMIN_NAME` and `ADMIN_PASSWORD` (12+ characters), then save. On start the API creates a super admin only if none exists and the email is free. Afterwards delete all four variables so the password does not stay stored.

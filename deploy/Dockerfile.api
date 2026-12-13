@@ -20,4 +20,4 @@ USER node
 EXPOSE 4000
 # RUN_MIGRATIONS=1 applies pending migrations before starting (used on Render).
 # IMPORT_MEDICINES=1 also loads the medicine name list in the background (safe to repeat; remove it afterwards).
-CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = \"1\" ]; then node scripts/migrate.js || exit 1; fi; if [ \"$IMPORT_MEDICINES\" = \"1\" ]; then node scripts/import-medicines.js & fi; exec node dist/main.js"]
+CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = \"1\" ]; then node scripts/migrate.js || exit 1; fi; if [ \"$CREATE_ADMIN\" = \"1\" ]; then ADMIN_ONLY_IF_NONE=1 node scripts/create-admin.js || true; fi; if [ \"$IMPORT_MEDICINES\" = \"1\" ]; then node scripts/import-medicines.js & fi; exec node dist/main.js"]
