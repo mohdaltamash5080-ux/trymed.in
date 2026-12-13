@@ -1,3 +1,4 @@
+import { searchTokens, tokenConditions } from '../common/search';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
 import { PoolClient } from 'pg';
@@ -90,13 +91,28 @@ export class PartnerService {
     return { availableProducts: s.available, lowStock: s.low_stock, outOfStock: s.out_of_stock };
   }
 
+  /**
+   * Finds medicines to stock. Every word typed must appear somewhere in the name, ingredient, strength, brand or maker, so "paracetamol 500" finds
+   * Paracetamol 500mg whichever way the data is written. Best matches first: exact name, name starting with what was typed, name containing every
+   * word, then closest spelling and shortest name.
+   */
   async catalogue(userId: string, q = '') {
     const { pharmacyId } = await this.membership(userId);
-    const term = q.trim().slice(0, 60);
+    const tokens = searchTokens(q);
+    if (!tokens.length) return [];
+    const term = tokens.join(' ');
+    const c = tokenConditions(tokens, 3);
+    const inName = tokens.map((_, i) => `lower(m.name) LIKE $${3 + i}`).join(' AND ');
+    // Only the best candidates from three angles are ranked, so a broad word like "tab" (100,000 matches) stays as fast as a precise one.
     return this.db.query(
-      `SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.manufacturer, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription", m.requires_cold_chain AS "requiresColdChain", m.reference_price_paise AS "referencePricePaise",
+      `WITH starts AS (SELECT m.id FROM medicines m WHERE m.is_active AND lower(m.name) LIKE $1 || '%' AND ${c.sql} LIMIT 100),
+            inname AS (SELECT m.id FROM medicines m WHERE m.is_active AND ${inName} LIMIT 200),
+            anyfield AS (SELECT m.id FROM medicines m WHERE m.is_active AND ${c.sql} LIMIT 150)
+       SELECT m.id, m.name, m.brand, m.generic_name AS "genericName", m.manufacturer, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription", m.requires_cold_chain AS "requiresColdChain", m.reference_price_paise AS "referencePricePaise",
               EXISTS (SELECT 1 FROM pharmacy_inventory i WHERE i.medicine_id=m.id AND i.pharmacy_id=$2) AS "alreadyListed"
-         FROM medicines m WHERE m.is_active AND ($1 = '' OR m.name ILIKE '%'||$1||'%' OR m.generic_name ILIKE '%'||$1||'%' OR m.brand ILIKE '%'||$1||'%') ORDER BY (m.name ILIKE $1||'%') DESC, m.name LIMIT 30`, [term, pharmacyId]);
+         FROM medicines m JOIN (SELECT id FROM starts UNION SELECT id FROM inname UNION SELECT id FROM anyfield) x ON x.id = m.id
+        ORDER BY (lower(m.name) = $1) DESC, (lower(m.name) LIKE $1 || '%') DESC, (${inName}) DESC, similarity(lower(m.name), $1) DESC, length(m.name), m.name
+        LIMIT 30`, [term, pharmacyId, ...c.params]);
   }
 
   inventory(pharmacyId: string, q = '') {

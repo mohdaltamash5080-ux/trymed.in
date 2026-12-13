@@ -38,7 +38,17 @@ export default function Inventory() {
   };
   const load = useCallback(() => api<Item[]>(`/partner/inventory?q=${encodeURIComponent(q)}`).then(setItems).catch((e) => { setItems([]); setMsg({ ok: false, text: e.message }); }), [q]);
   useEffect(() => { if (user) { const t = setTimeout(load, 200); return () => clearTimeout(t); } }, [user, load]);
-  useEffect(() => { if (adding) api<any[]>(`/partner/catalogue?q=${encodeURIComponent(cq)}`).then(setCat).catch(() => {}); }, [adding, cq, items?.length]);
+  // Search as the pharmacist types, but wait for a short pause, and ignore answers that arrive after a newer search.
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    if (!adding) return;
+    if (!cq.trim()) { setCat([]); setSearching(false); return; }
+    let stale = false; setSearching(true);
+    const t = setTimeout(() => {
+      api<any[]>(`/partner/catalogue?q=${encodeURIComponent(cq)}`).then((r) => { if (!stale) setCat(r); }).catch(() => { if (!stale) setCat([]); }).finally(() => { if (!stale) setSearching(false); });
+    }, 250);
+    return () => { stale = true; clearTimeout(t); };
+  }, [adding, cq, items?.length]);
 
   const act = async (fn: () => Promise<any>, ok: string) => { setMsg(null); try { await fn(); setMsg({ ok: true, text: ok }); await load(); } catch (e: any) { setMsg({ ok: false, text: e.message }); } };
   const adjust = (i: Item) => {
@@ -81,7 +91,7 @@ export default function Inventory() {
           <div><label htmlFor="cq" className="text-sm font-medium">Search the TRYMED catalogue</label>
             <input id="cq" className="input mt-1" value={cq} onChange={(e) => { setCq(e.target.value); setPick(null); }} placeholder="Type a medicine or product name, e.g. Dolo" autoComplete="off" />
             <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You enter the MRP from your pack, your selling price and how many you have. Products missing from the catalogue are added by TRYMED admins.</p></div>
-          {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found. TRYMED admins add new products to the catalogue.</p> : (
+          {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : searching && cat.length === 0 ? <p className="text-sm text-muted">Searching…</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found for “{cq.trim()}”. Try fewer words, such as just the medicine name. TRYMED admins add new products to the catalogue.</p> : (
             <ul className="divide-y divide-line rounded border border-line">
               {cat.map((m) => (
                 <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); setPrice(''); setMrp(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
