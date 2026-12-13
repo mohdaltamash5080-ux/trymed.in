@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PartnerCta } from '@/components/PartnerCta';
 import { BarChart3, MapPin, Package, ShieldCheck, Truck, Wallet } from 'lucide-react';
 
 const benefits = [
@@ -29,7 +29,7 @@ export default function Partner() {
           <li>Store location, opening hours and the radius you can deliver to</li>
         </ul>
         <p className="mt-3 text-xs text-muted">Applications are reviewed by trymed before any customer order can reach your store. Approval is not guaranteed and does not replace your own regulatory obligations.</p>
-        <div className="mt-4 flex gap-2"><Link href="/partner/register" className="btn-primary">Start application</Link><Link href="/partner/dashboard" className="btn-outline">Partner dashboard</Link></div>
+        <PartnerCta />
       </section>
     </div>
   );

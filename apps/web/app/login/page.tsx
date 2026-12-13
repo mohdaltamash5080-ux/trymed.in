@@ -5,13 +5,14 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { ThemeChoice } from '@/components/ThemeChoice';
+import { roleHome, safeNext } from '@/lib/roleHome';
 
 type Tab = 'otp' | 'email';
 type Mode = 'login' | 'register' | 'forgot';
 
 export default function Login() {
   const router = useRouter();
-  const { refresh } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
+  const { refresh, user: current, logout } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
   const [tab, setTab] = useState<Tab>('otp'); const [otpOk, setOtpOk] = useState(true);
   useEffect(() => { api<{ otpAvailable: boolean }>('/auth/config').then((c) => { if (!c.otpAvailable) { setOtpOk(false); setTab('email'); } }).catch(() => {}); }, []);
   const [mode, setMode] = useState<Mode>('login');
@@ -20,8 +21,8 @@ export default function Login() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [error, setError] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
 
-  const run = async (fn: () => Promise<void>) => { setError(''); setInfo(''); setBusy(true); try { await fn(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  const done = async () => { await refresh(); const me = await api<{ role: string; mfa?: string }>('/auth/me').catch(() => null); router.push(me && me.role !== 'admin' && me.mfa === 'verify' ? '/mfa' : me?.role === 'admin' ? '/admin' : me?.role === 'delivery_partner' ? '/delivery' : '/'); };
+  const run = async (fn: () => Promise<void>) => { setError(''); setInfo(''); setBusy(true); try { await fn(); } catch (e: any) { setError(e.message === 'Incorrect email or password' ? `${e.message}. If you signed up with your mobile number, use the Mobile OTP tab instead.` : e.message); } finally { setBusy(false); } };
+  const done = async () => { await refresh(); const me = await api<{ role: string; mfa?: string }>('/auth/me').catch(() => null); const next = safeNext(new URLSearchParams(window.location.search).get('next')); router.push(me && me.role !== 'admin' && me.mfa === 'verify' ? '/mfa' : next ?? roleHome(me?.role)); };
 
   const sendOtp = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
     const r = await api('/auth/otp/request', { method: 'POST', body: JSON.stringify({ mobile }) });
@@ -42,6 +43,7 @@ export default function Login() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="card p-5">
+        {current && <div className="mb-4 rounded border border-accent/40 bg-accent/10 p-3 text-sm" data-testid="signed-in-as"><p>You are already signed in as <b>{current.fullName}</b>. Logging in below replaces that sign-in.</p><button type="button" className="mt-1 font-semibold text-brand underline" onClick={() => logout()}>Log out first</button></div>}
         <h1 className="text-lg font-bold">{mode === 'register' ? 'Create your account' : mode === 'forgot' ? 'Reset password' : 'Login or sign up'}</h1>
         <div className="mt-4 grid grid-cols-2 rounded border border-line text-sm font-semibold" role="tablist">
           {((otpOk ? ['otp', 'email'] : ['email']) as Tab[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); setMode('login'); }} className={`h-9 ${tab === t ? 'bg-brand text-white' : 'text-charcoal'}`}>{t === 'otp' ? 'Mobile OTP' : 'Email'}</button>)}
