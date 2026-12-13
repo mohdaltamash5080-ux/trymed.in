@@ -151,6 +151,9 @@ export class AuthService {
 
   /** Account deletion: remove personal data, keep an anonymised row so future order records stay consistent. */
   async deleteAccount(userId: string) {
+    // Staff accounts run a shop, a delivery round or the whole platform; wiping one by a stray click locks people out. They are removed by an administrator instead.
+    const who = await this.db.one<any>(`SELECT role FROM users WHERE id=$1 AND deleted_at IS NULL`, [userId]);
+    if (who && who.role !== 'customer') throw new BadRequestException('Admin, pharmacy and delivery accounts cannot be deleted here. Ask a TRYMED administrator to close it.');
     await this.db.query(`DELETE FROM addresses WHERE user_id=$1`, [userId]);
     await this.db.query(`DELETE FROM patient_profiles WHERE user_id=$1`, [userId]);
     await this.db.query(`UPDATE refresh_sessions SET revoked_at=now() WHERE user_id=$1`, [userId]);

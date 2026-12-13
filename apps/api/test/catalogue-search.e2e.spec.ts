@@ -36,3 +36,13 @@ describe('Partner catalogue search', () => {
     await expect(find("x'; drop table medicines;--")).resolves.toBeDefined();
   });
 });
+
+describe('Account deletion safeguard', () => {
+  it('refuses to delete a non-customer account', async () => {
+    const m = await Test.createTestingModule({ imports: [AppModule] }).compile(); const app = m.createNestApplication(); await app.init();
+    const { AuthService } = await import('../src/auth/auth.service');
+    const adm = await app.get(DbService).one<any>(`SELECT id FROM users WHERE role='admin' AND deleted_at IS NULL LIMIT 1`);
+    if (adm) await expect(app.get(AuthService).deleteAccount(adm.id)).rejects.toThrow(/cannot be deleted/);
+    await app.close();
+  });
+});
