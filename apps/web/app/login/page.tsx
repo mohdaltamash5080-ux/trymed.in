@@ -6,6 +6,9 @@ import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { ThemeChoice } from '@/components/ThemeChoice';
 import { roleHome, safeNext } from '@/lib/roleHome';
+import Link from 'next/link';
+import { Logo } from '@/components/Logo';
+import { ClipboardCheck, MapPin, Wallet } from 'lucide-react';
 
 type Tab = 'otp' | 'eotp' | 'email';
 type Mode = 'login' | 'register' | 'forgot';
@@ -57,11 +60,21 @@ export default function Login() {
   const tabs = ([...(otpOk ? ['otp'] : []), ...(eotpOk ? ['eotp'] : []), 'email'] as Tab[]);
 
   return (
-    <div className="mx-auto max-w-sm">
-      <div className="card p-5">
+    <div className="fixed inset-0 z-[45] grid overflow-y-auto bg-white lg:grid-cols-2">
+      <div className="flex min-h-full flex-col px-6 py-5 sm:px-10">
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="TRYMED home"><Logo /></Link>
+          <p className="text-sm text-muted">
+            {mode === 'register' ? 'Already have an account? ' : 'New to TRYMED? '}
+            <button type="button" className="font-semibold text-charcoal underline" onClick={() => { setTab('email'); setMode(mode === 'register' ? 'login' : 'register'); setError(''); setInfo(''); }}>{mode === 'register' ? 'Login' : 'Create account'}</button>
+          </p>
+        </div>
+        <div className="flex flex-1 items-center justify-center py-10">
+      <div className="w-full max-w-sm">
         {current && <div className="mb-4 rounded border border-accent/40 bg-accent/10 p-3 text-sm" data-testid="signed-in-as"><p>You are already signed in as <b>{current.fullName}</b>. Logging in below replaces that sign-in.</p><button type="button" className="mt-1 font-semibold text-brand underline" onClick={() => logout()}>Log out first</button></div>}
-        <h1 className="text-lg font-bold">{mode === 'register' ? 'Create your account' : mode === 'forgot' ? 'Reset password' : 'Login or sign up'}</h1>
-        <div className={`mt-4 grid rounded border border-line text-sm font-semibold ${tabs.length === 3 ? 'grid-cols-3' : tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`} role="tablist">
+        <h1 className="text-2xl font-bold">{mode === 'register' ? 'Create your account' : mode === 'forgot' ? 'Reset password' : 'Login or sign up'}</h1>
+        <p className="mt-1 text-sm text-muted">{mode === 'register' ? 'Use your email and a password.' : mode === 'forgot' ? 'We will email you a reset link.' : 'Pick the way that is easiest for you.'}</p>
+        <div className={`mt-6 grid rounded border border-line text-sm font-semibold ${tabs.length === 3 ? 'grid-cols-3' : tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`} role="tablist">
           {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setError(''); setInfo(''); setMode('login'); }} className={`h-9 ${tab === t ? 'bg-brand text-white' : 'text-charcoal'}`}>{t === 'otp' ? 'Mobile OTP' : t === 'eotp' ? 'Email OTP' : 'Password'}</button>)}
         </div>
 
@@ -127,8 +140,21 @@ export default function Login() {
         )}
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
         {info && <p role="status" className="mt-3 text-sm text-brand">{info}</p>}
-        <p className="mt-4 text-xs text-muted">Google sign-in is available once a Google client ID is configured. You can browse products without logging in.</p>
+        <p className="mt-6 text-sm"><Link href="/" className="font-semibold text-brand hover:underline">Browse medicines without logging in</Link></p>
       </div>
+        </div>
+      </div>
+      <aside className="hidden flex-col justify-between bg-brand-dark p-12 text-white lg:flex" aria-label="About TRYMED">
+        <div className="max-w-md">
+          <h2 className="text-4xl font-bold leading-tight">Medicines. Minutes away.</h2>
+          <p className="mt-4 text-white/80">Order from licensed pharmacies on your street and get it delivered by someone who knows the lanes.</p>
+        </div>
+        <ul className="max-w-md space-y-6">
+          <li className="flex gap-4"><MapPin className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">The nearest open pharmacy</p><p className="text-sm text-white/75">We pick by real road time, and move to the next shop if one does not respond.</p></div></li>
+          <li className="flex gap-4"><ClipboardCheck className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">Prescriptions checked by a pharmacist</p><p className="text-sm text-white/75">Upload it with your order. The pharmacist confirms it before anything is packed.</p></div></li>
+          <li className="flex gap-4"><Wallet className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">Cash on delivery</p><p className="text-sm text-white/75">Pay when it reaches your door.</p></div></li>
+        </ul>
+      </aside>
     </div>
   );
 }
