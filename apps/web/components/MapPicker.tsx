@@ -80,14 +80,14 @@ export function MapPicker({ open, title = 'Select delivery location', hint = 'Mo
         <button className="btn-ghost h-9 w-9 !px-0" onClick={onClose} aria-label="Close map"><X size={18} /></button>
         <h2 id="mp-title" className="font-bold">{title}</h2>
       </div>
-      <div className="relative border-b border-line p-3">
+      <div className="relative z-20 border-b border-line bg-white p-3">
         <label htmlFor="mp-q" className="sr-only">Search for your address, building or area</label>
         <div className="relative"><Search size={16} className="absolute left-3 top-3 text-muted" aria-hidden /><input id="mp-q" className="input pl-9" placeholder="Search for your address, building or area" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" disabled={status !== 'ready'} /></div>
-        {sugg.length > 0 && <ul role="listbox" aria-label="Address suggestions" className="absolute inset-x-3 top-full z-10 max-h-64 overflow-auto rounded border border-line bg-white shadow">
+        {sugg.length > 0 && <ul role="listbox" aria-label="Address suggestions" className="absolute inset-x-3 top-full z-30 max-h-64 overflow-auto rounded border border-line bg-white shadow">
           {sugg.map((s) => <li key={s.id} role="option" aria-selected="false"><button type="button" className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-brand-mint" onClick={() => choose(s)}><MapPin size={14} className="mt-1 shrink-0 text-muted" /><span><b>{s.main}</b><br /><span className="text-xs text-muted">{s.secondary}</span></span></button></li>)}
         </ul>}
       </div>
-      <div className="relative flex-1 bg-brand-mint">
+      <div className="relative isolate z-0 flex-1 bg-brand-mint">
         <div ref={box} className="absolute inset-0" aria-label="Map. Drag to move the pin." />
         {status === 'ready' && <>
           <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full" aria-hidden><MapPin size={40} className="fill-brand text-white drop-shadow" /></div>
