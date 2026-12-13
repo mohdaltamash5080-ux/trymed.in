@@ -1,3 +1,4 @@
+import { InstallApp } from '@/components/InstallApp';
 import { PartnerCta } from '@/components/PartnerCta';
 import { BarChart3, MapPin, Package, ShieldCheck, Truck, Wallet } from 'lucide-react';
 
@@ -15,6 +16,7 @@ export default function Partner() {
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl font-extrabold">Become a trymed Pharmacy Partner</h1>
       <p className="mt-1 text-sm text-muted">For licensed pharmacies with a registered pharmacist on duty.</p>
+      <div className="mt-3"><InstallApp tone="light" /></div>
       <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {benefits.map(({ icon: I, t, d }) => (
           <div key={t} className="card p-4"><span className="flex h-9 w-9 items-center justify-center rounded bg-brand-mint text-brand"><I size={18} /></span><h2 className="mt-2 text-sm font-bold">{t}</h2><p className="mt-1 text-sm text-muted">{d}</p></div>
