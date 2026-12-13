@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Bell, BellOff } from 'lucide-react';
+import { Bell, BellOff, Check } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -59,11 +59,29 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
   };
 
   if (state === 'blocked') return compact ? null : <p className="flex items-center gap-2 text-sm text-muted"><BellOff size={16} aria-hidden /> Notifications are blocked for this site. Allow them in your browser settings to get order updates.</p>;
+  const on = state === 'on';
   return (
     <div className={compact ? '' : 'rounded border border-line bg-white p-3'} data-testid="push-toggle">
       <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm"><Bell size={16} className="text-brand" aria-hidden /> {state === 'on' ? 'Order updates are on for this device.' : 'Get order updates on this device.'}</p>
-        <button type="button" className={state === 'on' ? 'btn-ghost h-8 text-sm' : 'btn-outline h-8 text-sm'} disabled={busy} onClick={state === 'on' ? disable : enable}>{state === 'on' ? 'Turn off' : 'Turn on'}</button>
+        <p className="flex min-w-0 items-center gap-3 text-sm">
+          <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ${on ? 'bg-brand text-white' : 'bg-brand-mint text-brand'}`}>
+            {on && <span className="push-ring absolute inset-0 rounded-full bg-brand/30" aria-hidden />}
+            <Bell size={18} className={`relative ${on ? 'push-ring-bell' : ''}`} aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-medium">{on ? 'Order updates are on' : 'Order updates are off'}</span>
+            <span className="block text-xs text-muted">{busy ? (on ? 'Switching off…' : 'Switching on…') : on ? 'You will get alerts on this device.' : 'Turn on to get alerts on this device.'}</span>
+          </span>
+        </p>
+        <button
+          type="button" role="switch" aria-checked={on} aria-label="Order updates on this device" disabled={busy}
+          onClick={on ? disable : enable}
+          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-80 ${on ? 'bg-brand' : 'bg-gray-300'}`}
+        >
+          <span className={`absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform duration-300 ease-out ${on ? 'translate-x-6' : 'translate-x-0'}`}>
+            {busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden /> : on ? <Check size={14} className="text-brand" aria-hidden /> : null}
+          </span>
+        </button>
       </div>
       {msg && <p role="alert" className="mt-2 text-xs text-danger">{msg}</p>}
     </div>
