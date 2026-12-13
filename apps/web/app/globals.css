@@ -79,3 +79,15 @@ html.no-splash .splash { display: none; }
 .hero-in { animation: hero-in 0.5s ease-out 0.05s both; }
 @media (prefers-reduced-motion: reduce) { .hero-in { animation: none; } }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---------- Admin motion: numbers count up, cards and bars settle in, theme switches with a circular reveal ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 45ms) both; }
+.page-in { animation: rise 0.28s ease-out both; }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.bar-grow { transform-origin: bottom; animation: bar-grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 30ms + 150ms) both; }
+@keyframes bar-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.bar-fill { transform-origin: left; animation: bar-fill 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 60ms + 200ms) both; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .rise, .page-in, .bar-grow, .bar-fill { animation: none; } }

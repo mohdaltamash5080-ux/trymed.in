@@ -32,7 +32,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {Icon && <Icon size={17} aria-hidden="true" />}{n.label}
           </Link>); })}
       </nav>
-      <div className="min-w-0 flex-1">{body}</div>
+      <div key={path} className="page-in min-w-0 flex-1">{body}</div>
     </div>
   );
 }
