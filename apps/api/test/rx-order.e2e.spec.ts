@@ -101,4 +101,23 @@ describe('Order with a prescription: placed first, checked by the pharmacist aft
     expect((await status(placed.id)).status).toBe('cancelled');
     expect((await reserved()).r).toBe(0);
   });
+
+  it('lets a prescription order be booked for a later window, and tells the customer when a closed pharmacy opens', async () => {
+    const rx = await upload();
+    const view = (await cust.get(`/prescriptions/${rx}`).expect(200)).body;
+    expect(view.pharmacyId).toBe(jamia); expect(view.pharmacyOpensAt).toBeNull();            // open round the clock in this test
+    const before = (await db.one<any>(`SELECT special_days, weekly_hours FROM pharmacies WHERE id=$1`, [jamia]));
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    try {
+      await db.query(`UPDATE pharmacies SET special_days=$2::jsonb WHERE id=$1`, [jamia, JSON.stringify([{ date: today, closed: true }])]);
+      const closed = (await cust.get(`/prescriptions/${rx}`).expect(200)).body;
+      expect(closed.pharmacyOpensAt).toMatch(/^\d{4}-\d\d-\d\dT/); expect(new Date(closed.pharmacyOpensAt).getTime()).toBeGreaterThan(Date.now());
+      const days = (await cust.get(`/orders/slots?pharmacyId=${jamia}`).expect(200)).body.days as any[];
+      const slot = days.flatMap((d) => d.slots)[0]; expect(slot).toBeTruthy();
+      const placed = (await order(rx, { scheduledFor: slot.startsAt }).expect(201)).body;
+      const o = await status(placed.id);
+      expect(o.status).toBe('prescription_review'); expect(new Date(o.scheduledFor).toISOString()).toBe(slot.startsAt);
+      await order(await upload(), { scheduledFor: new Date(Date.now() + 5 * 60_000).toISOString() }).expect(400);   // a window that is not on offer is still refused
+    } finally { await db.query(`UPDATE pharmacies SET special_days=$2::jsonb WHERE id=$1`, [jamia, before.special_days === null ? null : JSON.stringify(before.special_days)]); }
+  });
 });

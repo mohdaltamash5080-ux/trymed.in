@@ -61,3 +61,32 @@ export function hoursToday(opens: string, closes: string, weekly?: Partial<Recor
 export function isOpenWithHours(h: DayHours, nowMin = istMinutes()): boolean {
   return h.open && isOpenNow(h.from, h.to, nowMin);
 }
+
+/**
+ * When a closed pharmacy next opens (an instant, as an ISO string), looking up to three days ahead.
+ * Returns null when it is open now or no opening is found. An overnight shop is treated as opening at its start time.
+ */
+export function nextOpening(p: { opens_at: string; closes_at: string; weekly_hours?: Partial<Record<DayKey, DayHours>> | null; special_days?: SpecialDay[] | null }, now: Date = new Date()): string | null {
+  if (isOpenWithHours(hoursToday(p.opens_at, p.closes_at, p.weekly_hours, p.special_days, now), istMinutes(now))) return null;
+  const IST = (5 * 60 + 30) * 60000;
+  const midnight = Math.floor((now.getTime() + IST) / 86400000) * 86400000 - IST; // today's 00:00 IST as an instant
+  for (let d = 0; d <= 3; d++) {
+    const dayStart = midnight + d * 86400000;
+    const h = hoursToday(p.opens_at, p.closes_at, p.weekly_hours, p.special_days, new Date(dayStart + 12 * 3600000));
+    if (!h.open) continue;
+    const t = dayStart + toMinutes(h.from) * 60000;
+    if (t > now.getTime()) return new Date(t).toISOString();
+  }
+  return null;
+}
+
+/** The latest moment today at which the pharmacy opened (an instant), or null if it is closed now. Used to count waiting time only while the shop is open. */
+export function openedSince(p: { opens_at: string; closes_at: string; weekly_hours?: Partial<Record<DayKey, DayHours>> | null; special_days?: SpecialDay[] | null }, now: Date = new Date()): Date | null {
+  const h = hoursToday(p.opens_at, p.closes_at, p.weekly_hours, p.special_days, now);
+  if (!isOpenWithHours(h, istMinutes(now))) return null;
+  const IST = (5 * 60 + 30) * 60000;
+  const midnight = Math.floor((now.getTime() + IST) / 86400000) * 86400000 - IST;
+  let t = midnight + toMinutes(h.from) * 60000;
+  if (t > now.getTime()) t -= 86400000; // an overnight shop that opened yesterday evening
+  return new Date(t);
+}

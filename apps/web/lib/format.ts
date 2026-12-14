@@ -19,3 +19,11 @@ const hourLabel = (v: string) => new Date(v).toLocaleTimeString('en-IN', { ...IS
 export const slotLabel = (startsAt: string, endsAt: string) => { const a = hourLabel(startsAt), b = hourLabel(endsAt); const ap = (t: string) => t.slice(-2); return ap(a) === ap(b) ? `${a.slice(0, -3)} – ${b}` : `${a} – ${b}`; };
 /** "Mon 14 Dec, 6 – 7 PM" for a scheduled order. */
 export const whenLabel = (startsAt: string) => `${new Date(startsAt).toLocaleDateString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short' })}, ${slotLabel(startsAt, new Date(new Date(startsAt).getTime() + 3600000).toISOString())}`;
+
+/** "today at 9:00 am", "tomorrow at 9:00 am" or "Wed, 16 Dec at 9:00 am" for an opening time (India time). */
+export const opensLabel = (iso: string, now: Date = new Date()) => {
+  const t = new Date(iso); const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const time = t.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?(am|pm)/i, (m) => ` ${m.trim().toLowerCase()}`);
+  const diff = Math.round((new Date(day(t)).getTime() - new Date(day(now)).getTime()) / 86400000);
+  return `${diff <= 0 ? 'today' : diff === 1 ? 'tomorrow' : t.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`;
+};

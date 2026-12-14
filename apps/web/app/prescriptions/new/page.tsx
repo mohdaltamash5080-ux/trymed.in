@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Camera, FileUp, Trash2 } from 'lucide-react';
+import { Camera, Clock, FileUp, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { distance } from '@/lib/format';
 import { useLocation } from '@/lib/location';
@@ -29,13 +29,15 @@ export default function NewPrescription() {
   const [instructions, setInstructions] = useState(''); const [consent, setConsent] = useState(false);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [pct, setPct] = useState(0); const [sent, setSent] = useState(false);
   const eligible = (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable && p.openNow);
+  // When every pharmacy is closed the prescription still goes to the nearest one with a pharmacist; it is checked when the shop opens, and delivery can be scheduled at checkout.
+  const closedPick = eligible.length ? undefined : (nearby?.pharmacies ?? []).filter((p) => p.pharmacistAvailable).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
   const { clearRx } = useCart();
   const [fromCart, setFromCart] = useState<string | null>(null);
   // The prescription always goes to the nearest open pharmacy with a pharmacist on duty; the customer does not pick.
-  useEffect(() => { setPharmacyId(eligible[0]?.id ?? ''); }, [eligible[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPharmacyId(eligible[0]?.id ?? closedPick?.id ?? ''); }, [eligible[0]?.id, closedPick?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from checkout: list the medicines in the note and pre-select the cart's pharmacy.
   useEffect(() => { const sp = new URLSearchParams(window.location.search); if (sp.get('from') !== 'cart') return; const ph = sp.get('pharmacy'); const meds = sp.get('meds'); if (ph) setFromCart(ph); if (meds) setInstructions(`Medicines in this order: ${meds}`.slice(0, 500)); }, []);
-  const chosen = eligible[0];
+  const chosen = eligible[0] ?? closedPick;
 
   useEffect(() => { if (user) api<any[]>('/patients').then(setPatients).catch(() => {}); }, [user]);
   const previews = files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null));
@@ -100,11 +102,17 @@ export default function NewPrescription() {
       </section>
       <section className="card p-4">
         <h2 className="font-bold">3. Where it goes</h2>
-        <p className="text-xs text-muted">Your prescription goes to the nearest open pharmacy with a pharmacist on duty. It is shared only with that one pharmacy.</p>
+        <p className="text-xs text-muted">Your prescription goes to the nearest open pharmacy with a pharmacist on duty. If every pharmacy is closed, it goes to the nearest one and is checked when it opens. It is shared only with that one pharmacy.</p>
         {!loc ? <button type="button" className="btn-primary mt-2" onClick={() => setModalOpen(true)}>Select delivery location</button>
           : !nearby ? <div className="skeleton mt-2 h-14" />
           : !chosen ? <p className="mt-2 text-sm text-muted">{nearby.message ?? 'No pharmacy with a pharmacist on duty can deliver to you right now.'}</p>
-          : <div className="card mt-2 p-3" data-testid="rx-pharmacy"><p className="text-xs text-muted">Nearest pharmacy</p><p className="font-semibold">{chosen.name}{chosen.isDemo && <span className="ml-1.5 text-[11px] font-normal text-muted">demo</span>}</p><p className="text-xs text-muted">{chosen.locality} · {distance(chosen.distanceMeters)} away</p></div>}
+          : <div className="card mt-2 p-3" data-testid="rx-pharmacy"><p className="text-xs text-muted">Nearest pharmacy</p><p className="font-semibold">{chosen.name}{chosen.isDemo && <span className="ml-1.5 text-[11px] font-normal text-muted">demo</span>}</p><p className="text-xs text-muted">{chosen.locality} · {distance(chosen.distanceMeters)} away</p>
+            {!chosen.openNow && (
+              <div className="mt-2 rounded border border-accent/40 bg-accent/10 p-2 text-sm" data-testid="rx-closed-note" role="status">
+                <p className="flex items-center gap-1.5 font-semibold"><Clock size={15} aria-hidden /> {chosen.closedToday ? 'Closed today' : `Closed now, opens at ${chosen.opensAt}`}</p>
+                <p className="mt-1 text-xs">Send your prescription now. The pharmacist checks it when the shop opens, and we notify you. After it is approved you can <b>schedule the delivery</b> for a time that suits you when you check out.</p>
+              </div>)}
+          </div>}
         <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>I consent to share this prescription and the patient's name with <b>{chosen?.name ?? 'the selected pharmacy'}</b> so its registered pharmacist can review it. It will not be shared with any other pharmacy.</span></label>
       </section>

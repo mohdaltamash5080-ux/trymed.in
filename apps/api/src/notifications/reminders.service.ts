@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { NotificationsService } from './notifications.service';
+import { openedSince } from '../common/eligibility';
 
 const num = (v: string | undefined, d: number) => (Number(v) > 0 ? Number(v) : d);
 const mins = (m: number) => (m >= 120 ? `${Math.round(m / 60)} hours` : `${Math.round(m)} minutes`);
@@ -38,12 +39,15 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
   private async prescriptions(now: Date) {
     const normal = [num(process.env.RX_REMIND_MIN, 30), num(process.env.RX_REMIND2_MIN, 120)];
     const urgent = [num(process.env.RX_URGENT_REMIND_MIN, 10), num(process.env.RX_URGENT_REMIND2_MIN, 45)]; const escalate = num(process.env.RX_ESCALATE_MIN, 180);
-    const rows = await this.db.query(`SELECT p.id, p.pharmacy_id, EXTRACT(EPOCH FROM ($1::timestamptz - p.created_at))/60 AS waited,
+    const rows = await this.db.query(`SELECT p.id, p.pharmacy_id, p.created_at, EXTRACT(EPOCH FROM ($1::timestamptz - p.created_at))/60 AS waited,
+        ph.opens_at, ph.closes_at, ph.weekly_hours, ph.special_days,
         EXISTS (SELECT 1 FROM orders o WHERE o.prescription_id=p.id AND o.status='prescription_review') AS urgent
-      FROM prescriptions p WHERE p.status IN ('awaiting_review') AND p.created_at < $1::timestamptz - interval '5 minutes' AND p.created_at > $1::timestamptz - interval '2 days'`, [now]);
-    let n = 0;
+      FROM prescriptions p JOIN pharmacies ph ON ph.id=p.pharmacy_id WHERE p.status IN ('awaiting_review') AND p.created_at < $1::timestamptz - interval '5 minutes' AND p.created_at > $1::timestamptz - interval '2 days'`, [now]);
+    let n = 0; const respectHours = process.env.REMINDERS_RESPECT_HOURS !== 'false';
     for (const r of rows) {
-      const waited = Number(r.waited); const t = r.urgent ? urgent : normal; let stage = 0;
+      let waited = Number(r.waited);
+      // A prescription sent to a closed pharmacy waits for the shop to open: no reminders overnight, and the clock starts when it opens.
+      if (respectHours) { const since = openedSince(r, now); if (!since) continue; waited = Math.min(waited, (now.getTime() - since.getTime()) / 60000); } const t = r.urgent ? urgent : normal; let stage = 0;
       if (waited >= t[0]) stage = 1; if (waited >= t[1]) stage = 2; if (r.urgent && waited >= escalate) stage = 3;
       for (let s = 1; s <= stage; s++) {
         if (!(await this.claim('prescription', r.id, s))) continue; n++;

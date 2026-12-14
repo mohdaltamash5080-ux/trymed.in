@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { useLocation } from '@/lib/location';
-import { rupees, slotLabel, whenLabel } from '@/lib/format';
+import { opensLabel, rupees, slotLabel, whenLabel } from '@/lib/format';
 import { useRequireAuth } from '@/lib/useRequireAuth';
 import { FileText, MapPin } from 'lucide-react';
 import { MAPS_KEY } from '@/lib/maps';
@@ -50,12 +50,13 @@ function Checkout() {
   const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
   useEffect(() => { if (user) { loadAddrs().catch(() => setAddrs([])); api('/payments/config').then(setPayCfg).catch(() => setPayCfg({ available: false })); } }, [user]);
 
-  const schedPharmacy = rxOk ? null : pharmacyId ?? preview?.pharmacyId ?? null;
+  // A prescription order is delivered by the pharmacy the prescription was shared with, so its delivery windows come from that pharmacy.
+  const schedPharmacy = rxOk ? rx?.pharmacyId ?? preview?.pharmacyId ?? null : pharmacyId ?? preview?.pharmacyId ?? null;
   useEffect(() => {
     if (when !== 'later' || !schedPharmacy) return;
     api(`/orders/slots?pharmacyId=${schedPharmacy}`).then((r) => { setSlotDays(r.days); setDayIdx((i) => (r.days[i]?.slots.length ? i : Math.max(0, r.days.findIndex((d: any) => d.slots.length)))); }).catch((e) => setError(e.message));
   }, [when, schedPharmacy]);
-  const scheduledFor = !rxOk && when === 'later' && slot ? slot : undefined;
+  const scheduledFor = when === 'later' && slot ? slot : undefined;
   // Delivered as soon as possible: the order goes to the pharmacy with the shortest delivery time, not necessarily the one the items were added from.
   const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : rxOk ? { addressId, items: lines, prescriptionId: rxId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}), ...(!quotationId && !rxOk && !scheduledFor ? { nearest: true } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor, rxOk, rxId]);
   useEffect(() => {
@@ -108,8 +109,10 @@ function Checkout() {
             </form>) : <button className="mt-3 text-sm font-semibold text-brand hover:underline" onClick={() => setAdding(true)}>+ Add a new address</button>}
         </section>
         <MapPicker open={mapOpen} initial={pin ?? loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setPin({ lat: p.lat, lng: p.lng, label: p.locality || p.line.split(',')[0] || 'selected spot' }); setForm((f) => ({ ...f, line1: p.line || f.line1, pincode: p.pincode || f.pincode })); }} />
-        {!rxOk && <section className="card p-4">
+        <section className="card p-4" data-testid="delivery-time">
           <h2 className="font-bold">Delivery time</h2>
+          {rxOk && rx?.pharmacyOpensAt && <p className="mt-2 rounded border border-accent/40 bg-accent/10 p-2 text-sm" role="status" data-testid="rx-closed-checkout"><b>{rx.pharmacyName} is closed now</b> and opens {opensLabel(rx.pharmacyOpensAt)}. Its pharmacist checks your prescription then. You can place the order now and schedule the delivery for a time that suits you.</p>}
+          {rxOk && <p className="mt-2 text-xs text-muted">The pharmacist checks the prescription first. A scheduled order is delivered in your window once it is approved, so choose a window a little after the shop opens.</p>}
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'now' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'now'} onChange={() => { setWhen('now'); setSlot(''); }} /><span><b>As soon as possible</b><br /><span className="text-xs text-muted">Delivered as soon as the pharmacy has packed it and a delivery partner is free. When many people are ordering it can take longer and the delivery fee may be higher.</span></span></label>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'later' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'later'} onChange={() => setWhen('later')} /><span><b>Schedule for later</b><br /><span className="text-xs text-muted">Pick a one-hour window up to 2 days ahead. Scheduled orders pay the normal delivery fee, even in busy times.</span></span></label>
           {when === 'later' && (slotDays === null ? <div className="skeleton mt-3 h-16" /> : slotDays.every((d) => !d.slots.length) ? <p className="mt-3 text-sm text-muted">This pharmacy has no delivery windows open for booking right now. Choose “As soon as possible” instead.</p> : (
@@ -121,7 +124,7 @@ function Checkout() {
                 <button key={sl.startsAt} type="button" role="radio" aria-checked={slot === sl.startsAt} onClick={() => setSlot(sl.startsAt)} className={`rounded border px-2 py-2 text-sm ${slot === sl.startsAt ? 'border-brand bg-mint font-semibold text-brand-dark' : 'border-line'}`}>{slotLabel(sl.startsAt, sl.endsAt)}</button>))}</div>
               <p className="mt-2 text-xs text-muted">{slot ? `Your order will be delivered ${whenLabel(slot)}. You can cancel any time before the delivery partner picks it up.` : 'Choose a window.'}</p>
             </div>))}
-        </section>}
+        </section>
         <section className="card p-4">
           <h2 className="font-bold">Payment</h2>
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${method === 'cod' ? 'border-brand' : 'border-line'}`}><input type="radio" name="pm" checked={method === 'cod'} onChange={() => setMethod('cod')} className="mt-1" /><span><b>Cash on delivery</b><br /><span className="text-muted">Pay the delivery partner when your medicines arrive.</span></span></label>

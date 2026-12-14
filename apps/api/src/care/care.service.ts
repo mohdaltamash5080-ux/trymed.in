@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { DbService } from '../db/db.service';
 import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
 import { OrdersService } from '../orders/orders.service';
+import { nextOpening } from '../common/eligibility';
 import { CallbackDto, PatientDto, PrescriptionDecisionDto, QuotationDto } from './dto';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -90,7 +91,7 @@ export class CareService {
   private async load(id: string) {
     await this.expireStale();
     return this.db.one<any>(
-      `SELECT p.*, ph.name AS pharmacy_name FROM prescriptions p JOIN pharmacies ph ON ph.id=p.pharmacy_id WHERE p.id=$1`, [id]);
+      `SELECT p.*, ph.name AS pharmacy_name, ph.opens_at, ph.closes_at, ph.weekly_hours, ph.special_days FROM prescriptions p JOIN pharmacies ph ON ph.id=p.pharmacy_id WHERE p.id=$1`, [id]);
   }
 
   private async view(p: any, forCustomer: boolean) {
@@ -111,7 +112,9 @@ export class CareService {
     }
     return {
       id: p.id, patientName: p.patient_name, status: p.status, instructions: p.instructions, reviewNote: p.review_note, validUntil: p.valid_until?.toISOString?.().slice(0, 10) ?? p.valid_until,
-      pharmacyName: p.pharmacy_name, createdAt: p.created_at, documents, messages, quotation,
+      pharmacyName: p.pharmacy_name, pharmacyId: p.pharmacy_id, createdAt: p.created_at, documents, messages, quotation,
+      // Set while the pharmacy is closed and the prescription is still waiting: when the pharmacist will be able to look at it.
+      pharmacyOpensAt: forCustomer && ['awaiting_review', 'under_review'].includes(p.status) && p.opens_at ? nextOpening(p) : null,
     };
   }
 

@@ -41,7 +41,7 @@ export interface Medicine {
 }
 export interface Pharmacy {
   id: string; name: string; locality: string; pincode: string; distanceMeters: number; opensAt: string; closesAt: string;
-  openNow: boolean; pharmacistAvailable: boolean; estimatedDeliveryMinutes: number; etaSource?: 'road' | 'estimate'; isDemo: boolean; rating: number | null;
+  openNow: boolean; closedToday?: boolean; pharmacistAvailable: boolean; estimatedDeliveryMinutes: number; etaSource?: 'road' | 'estimate'; isDemo: boolean; rating: number | null;
 }
 export interface NearbyResult { serviceable: boolean; message?: string; pharmacies: Pharmacy[] }
 export interface Category { id: number; slug: string; name: string }
