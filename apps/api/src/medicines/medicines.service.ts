@@ -88,6 +88,24 @@ export class MedicinesService {
         ORDER BY i.selling_price_paise ASC`,
       [lat ?? null, lng ?? null, null, id],
     );
-    return { ...med, offers };
+    return { ...med, offers, alternatives: await this.alternatives(id, lat, lng) };
+  }
+
+  /**
+   * Other products with exactly the same ingredients, strengths, dose form and release type (see med_sub_key), in stock at a
+   * pharmacy that delivers to the customer. Cheapest first. Nothing is guessed: no composition or form on record means no match.
+   * A prescription medicine's alternative is a prescription medicine too, and still needs its own prescription check.
+   */
+  async alternatives(id: string, lat?: number, lng?: number) {
+    return this.db.query(
+      `SELECT m.id, m.name, m.manufacturer, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription",
+              MIN(i.selling_price_paise) AS "minPricePaise", MAX(i.mrp_paise) AS "mrpPaise", COUNT(DISTINCT i.pharmacy_id)::int AS "pharmacyCount"
+         FROM medicines me
+         JOIN medicines m ON med_sub_key(m.composition, m.pack_size, m.name) = med_sub_key(me.composition, me.pack_size, me.name) AND m.id <> me.id AND m.is_active
+         JOIN LATERAL (SELECT i.* FROM ${SCOPE} AND i.medicine_id = m.id) i ON true
+        WHERE me.id = $4 AND med_sub_key(me.composition, me.pack_size, me.name) IS NOT NULL
+        GROUP BY m.id ORDER BY MIN(i.selling_price_paise) ASC, m.name LIMIT 6`,
+      [lat ?? null, lng ?? null, null, id],
+    );
   }
 }

@@ -10,9 +10,10 @@ import { discountPct, rupees } from '@/lib/format';
 import { categoryIcon } from '@/components/icons';
 
 interface Offer { pharmacyId: string; pharmacyName: string; mrpPaise: number; sellingPricePaise: number; available: number }
+interface Alt { id: string; name: string; manufacturer?: string; strength?: string; packSize?: string; requiresPrescription: boolean; minPricePaise: number; mrpPaise: number; pharmacyCount: number }
 interface Detail {
   id: string; name: string; brand?: string; genericName?: string; manufacturer?: string; composition?: string; strength?: string; packSize?: string;
-  requiresPrescription: boolean; storage?: string; categoryName?: string; isDemo: boolean; offers: Offer[]; imageUrl?: string | null;
+  requiresPrescription: boolean; storage?: string; categoryName?: string; isDemo: boolean; offers: Offer[]; imageUrl?: string | null; alternatives?: Alt[];
 }
 
 export default function MedicinePage() {
@@ -71,6 +72,18 @@ export default function MedicinePage() {
             ))}
           </ul>
         )}
+        {!!d.alternatives?.length && (
+          <section className="mt-6" data-testid="alternatives" aria-label="Same composition">
+            <h2 className="text-base font-bold">{d.offers.length ? 'Same composition from other brands' : 'Not in stock here. Same composition is available'}</h2>
+            <p className="mt-0.5 text-xs text-muted">Same ingredients, strength and form. Brands can differ in pack size and make, so check with your doctor or pharmacist before switching.</p>
+            <ul className="mt-2 space-y-2">
+              {d.alternatives.map((a) => (
+                <li key={a.id}><Link href={`/medicine/${a.id}`} className="card flex items-center justify-between gap-3 p-3 hover:border-brand">
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold">{a.name}</p><p className="truncate text-xs text-muted">{[a.manufacturer, a.packSize].filter(Boolean).join(' · ')}{a.requiresPrescription ? ' · Prescription required' : ''}</p></div>
+                  <div className="shrink-0 text-right leading-tight"><div className="font-extrabold">{rupees(a.minPricePaise)}</div><div className="text-xs text-muted">{a.pharmacyCount > 1 ? `${a.pharmacyCount} pharmacies` : '1 pharmacy'}</div></div>
+                </Link></li>))}
+            </ul>
+          </section>)}
         <p className="mt-4 text-xs text-muted">This page gives product information only and is not medical advice. Consult a doctor or pharmacist before use.</p>
       </div>
     </div>
