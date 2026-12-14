@@ -59,7 +59,7 @@ export default function Home() {
                       <span className="block truncate text-sm font-semibold">{p.name}</span>
                       <span className="block text-xs text-muted">{p.locality} · {distance(p.distanceMeters)} · {p.openNow ? `open until ${p.closesAt}` : `opens at ${p.opensAt}`}</span>
                     </span>
-                    <span className="shrink-0 text-right text-xs"><b className="block text-accent-text">{p.estimatedDeliveryMinutes} min</b><span className="text-muted">estimate</span></span>
+                    <span className="shrink-0 text-right text-xs"><b className="block text-accent-text">{p.estimatedDeliveryMinutes} minutes</b></span>
                   </Link>
                 </li>))}
             </ul>

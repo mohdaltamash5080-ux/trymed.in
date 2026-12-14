@@ -11,6 +11,7 @@ import { AuthProvider } from '@/lib/auth';
 import { PwaRegister } from '@/components/PwaRegister';
 import { BottomNav } from '@/components/BottomNav';
 import { CartBar } from '@/components/CartBar';
+import { ActiveOrderBar } from '@/components/ActiveOrderBar';
 import { ThemeProvider } from '@/lib/theme';
 import { Splash } from '@/components/Splash';
 import { RequiredMarks } from '@/components/RequiredMarks';
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <LocationModal />
           <NearestStorePopup />
           <main id="main" className="mx-auto max-w-7xl px-4 py-5">{children}</main>
+          <ActiveOrderBar />
           <CartBar />
           <Footer />
           <BottomNav />
