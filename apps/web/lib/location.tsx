@@ -6,7 +6,7 @@ import { api, NearbyResult } from './api';
 export interface Loc { label: string; lat: number; lng: number }
 interface Ctx {
   loc: Loc | null; nearby: NearbyResult | null; loading: boolean; modalOpen: boolean;
-  setModalOpen(v: boolean): void; setLoc(l: Loc): void; etaMinutes: number | null;
+  setModalOpen(v: boolean): void; setLoc(l: Loc): void; etaMinutes: number | null; storesClosed: boolean;
   /** True right after the customer picked a location, until the nearest-pharmacy popup is closed. */
   announce: boolean; dismissAnnounce(): void; nearbyFor: string | null;
 }
@@ -49,5 +49,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const open = nearby?.pharmacies.filter((p) => p.openNow) ?? [];
   const etaMinutes = nearby?.serviceable && open.length ? Math.min(...open.map((p) => p.estimatedDeliveryMinutes)) : null;
 
-  return <LocationCtx.Provider value={{ loc, nearby, loading, modalOpen, setModalOpen, setLoc, etaMinutes, announce, dismissAnnounce: () => setAnnounce(false), nearbyFor }}>{children}</LocationCtx.Provider>;
+  // Pharmacies deliver here but none is open now.
+  const storesClosed = !!nearby && nearby.pharmacies.length > 0 && open.length === 0;
+  return <LocationCtx.Provider value={{ loc, nearby, loading, modalOpen, setModalOpen, setLoc, etaMinutes, storesClosed, announce, dismissAnnounce: () => setAnnounce(false), nearbyFor }}>{children}</LocationCtx.Provider>;
 }

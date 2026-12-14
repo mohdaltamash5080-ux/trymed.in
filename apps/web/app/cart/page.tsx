@@ -48,7 +48,7 @@ export default function Cart() {
       <div className="mb-4 flex items-center gap-3 rounded-lg border border-brand/25 bg-mint p-3 text-sm">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-brand"><MapPin size={18} /></span>
         {loc ? (
-          <p className="min-w-0 flex-1"><b className="text-brand-dark">{eta ? `Delivery in about ${eta.estimatedDeliveryMinutes} min` : 'Delivery time shown at checkout'}</b><span className="block truncate text-xs text-muted">To {loc.label}{eta?.etaSource === 'estimate' ? ' · estimate' : ''}</span></p>
+          <p className="min-w-0 flex-1"><b className="text-brand-dark">{eta ? `Delivery in about ${eta.estimatedDeliveryMinutes} min` : 'Delivery time shown at checkout'}</b><span className="block truncate text-xs text-muted">To {loc.label}</span></p>
         ) : <p className="min-w-0 flex-1 font-medium">Choose where to deliver to see your delivery time.</p>}
         <button className="btn-ghost h-8 shrink-0 text-xs font-semibold text-brand" onClick={() => setModalOpen(true)}>{loc ? 'Change' : 'Choose'}</button>
       </div>

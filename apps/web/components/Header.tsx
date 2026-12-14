@@ -12,7 +12,7 @@ import { Bell } from './Bell';
 import { useBump } from './motion';
 
 export function Header() {
-  const { loc, setModalOpen, etaMinutes, loading } = useLocation();
+  const { loc, setModalOpen, etaMinutes, loading, storesClosed, nearby } = useLocation();
   const { count } = useCart(); const bump = useBump(count);
   const { user } = useAuth();
   const pathname = usePathname();
@@ -39,9 +39,8 @@ export function Header() {
         <Logo />
         <button onClick={() => setModalOpen(true)} className="flex min-w-0 max-w-[220px] flex-col text-left leading-tight">
           <span className="sr-only">Change delivery location. Currently: </span>
-          <span className="text-sm font-bold text-accent-text">
-            {etaMinutes ? `${etaMinutes} min` : loading ? 'Checking…' : 'Delivery time'}
-            <span className="ml-1 text-[10px] font-medium text-muted">estimate</span>
+          <span className={`text-sm font-bold ${storesClosed ? 'text-danger' : 'text-accent-text'}`} data-testid="header-eta">
+            {etaMinutes ? `${etaMinutes} minutes` : loading ? 'Checking…' : storesClosed ? 'Stores closed' : nearby && !nearby.serviceable ? 'Not available here yet' : 'Deliver to'}
           </span>
           <span className="flex items-center gap-1 truncate text-xs text-charcoal">
             <MapPin size={12} className="shrink-0 text-brand" />
