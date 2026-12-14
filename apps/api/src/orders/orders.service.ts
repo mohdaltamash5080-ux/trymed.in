@@ -283,7 +283,25 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       this.db.query(`SELECT name, quantity, unit_price_paise AS "unitPricePaise", mrp_paise AS "mrpPaise", requires_prescription AS "requiresPrescription" FROM order_items WHERE order_id=$1`, [id]),
       this.db.query(`SELECT status, note, created_at AS "createdAt" FROM order_status_history WHERE order_id=$1 ORDER BY id`, [id]),
     ]);
-    return { ...o, items, history };
+    const refill = await this.db.one<any>(`SELECT remind_at AS "remindAt", sent_at AS "sentAt" FROM refill_reminders WHERE order_id=$1`, [id]);
+    return { ...o, items, history, refill: refill ? { remindAt: refill.remindAt, sent: !!refill.sentAt } : null };
+  }
+
+  /** The customer asks to be reminded to order again. The interval is their own choice; we never guess how long a medicine lasts. */
+  async setRefill(userId: string, id: string, days: number) {
+    const o = await this.db.one<any>(`SELECT status FROM orders WHERE id=$1 AND user_id=$2`, [id, userId]);
+    if (!o) throw new NotFoundException();
+    if (o.status !== 'delivered') throw new BadRequestException('You can set a reminder once the order is delivered');
+    const n = await this.db.one<any>(`SELECT count(*)::int AS c FROM refill_reminders WHERE user_id=$1 AND sent_at IS NULL AND order_id <> $2`, [userId, id]);
+    if (n.c >= 10) throw new BadRequestException('You already have 10 reminders set. Remove one first.');
+    const r = await this.db.one<any>(
+      `INSERT INTO refill_reminders (user_id, order_id, remind_at) VALUES ($1,$2, now() + make_interval(days => $3))
+       ON CONFLICT (order_id) DO UPDATE SET remind_at = EXCLUDED.remind_at, sent_at = NULL RETURNING remind_at AS "remindAt"`, [userId, id, days]);
+    return { remindAt: r.remindAt, sent: false };
+  }
+  async clearRefill(userId: string, id: string) {
+    await this.db.query(`DELETE FROM refill_reminders WHERE order_id=$1 AND user_id=$2`, [id, userId]);
+    return { ok: true };
   }
 
   /** What from a past order can go back into the cart today, at the same pharmacy and at today's prices. Prescription items are never re-added. */

@@ -31,9 +31,24 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
   private async tell(users: string[], title: string, body: string, link: string) { for (const u of users) await this.notes.notify(u, 'reminder', title, body, link); }
 
   async run(now = new Date()) {
-    if (this.busy) return { prescriptions: 0, callbacks: 0, quotations: 0 }; this.busy = true;
-    try { return { prescriptions: await this.prescriptions(now), callbacks: await this.callbacks(now), quotations: await this.quotations(now) }; }
+    if (this.busy) return { prescriptions: 0, callbacks: 0, quotations: 0, refills: 0 }; this.busy = true;
+    try { return { prescriptions: await this.prescriptions(now), callbacks: await this.callbacks(now), quotations: await this.quotations(now), refills: await this.refills(now) }; }
     finally { this.busy = false; }
+  }
+
+  /** Customer-requested "order again" reminders. Sent between 8 am and 9 pm India time (later ones wait for the morning). Generic wording only. */
+  private async refills(now: Date) {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(now)) % 24;
+    if (process.env.REMINDERS_RESPECT_HOURS !== 'false' && (hour < 8 || hour >= 21)) return 0;
+    const rows = await this.db.query(`SELECT r.id, r.user_id, r.order_id, o.order_number FROM refill_reminders r JOIN orders o ON o.id=r.order_id
+        WHERE r.sent_at IS NULL AND r.remind_at <= $1::timestamptz ORDER BY r.remind_at LIMIT 200`, [now]);
+    let n = 0;
+    for (const r of rows) {
+      const done = await this.db.one(`UPDATE refill_reminders SET sent_at=now() WHERE id=$1 AND sent_at IS NULL RETURNING 1`, [r.id]);
+      if (!done) continue; n++;
+      await this.notes.notify(r.user_id, 'reminder', 'Time to order again?', `You asked us to remind you about order ${r.order_number}. Open it to order the same items again.`, `/orders/${r.order_id}`);
+    }
+    return n;
   }
 
   private async prescriptions(now: Date) {

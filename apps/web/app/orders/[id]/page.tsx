@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Bike, Check, FileText, XCircle } from 'lucide-react';
+import { Bell, Bike, Check, FileText, XCircle } from 'lucide-react';
 import { DrawnTick } from '@/components/motion';
 import { OrderTracking } from '@/components/OrderTracking';
 import { api } from '@/lib/api';
@@ -36,6 +36,9 @@ function Detail() {
     } catch (e: any) { setError(e.message); }
   };
 
+  const [days, setDays] = useState('30'); const [rBusy, setRBusy] = useState(false);
+  const setRefill = async () => { setRBusy(true); setError(''); try { await api(`/orders/${id}/refill`, { method: 'POST', body: JSON.stringify({ days: Number(days) }) }); await load(); } catch (e: any) { setError(e.message); } finally { setRBusy(false); } };
+  const clearRefill = async () => { setRBusy(true); try { await api(`/orders/${id}/refill`, { method: 'DELETE' }); await load(); } catch (e: any) { setError(e.message); } finally { setRBusy(false); } };
   if (!user) return <div className="skeleton h-40" />;
   if (error && !o) return <p role="alert" className="card p-5 text-danger">{error}</p>;
   if (!o) return <div className="skeleton h-60" />;
@@ -85,6 +88,18 @@ function Detail() {
       <section className="card p-4 text-sm"><h2 className="font-bold">Delivering to</h2><p className="mt-1">{o.deliveryAddress}</p></section>
       {invoiceReady && <div className="flex flex-wrap gap-2"><a className="btn-primary" href={`/api/orders/${id}/invoice.pdf`} download><FileText size={16} /> Download invoice (PDF)</a><a className="btn-outline" href={`/api/orders/${id}/invoice`} target="_blank" rel="noopener noreferrer">View online</a></div>}
       {['awaiting_payment', 'placed', 'pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned'].includes(o.status) && <div className="space-y-1"><button className="btn-outline !border-danger !text-danger" onClick={cancel}>Cancel order</button><p className="text-xs text-muted">You can cancel until the delivery partner picks up your order.</p></div>}
+      {o.status === 'delivered' && (
+        <section className="card space-y-2 p-4" aria-label="Order again reminder" data-testid="refill">
+          <h2 className="flex items-center gap-2 font-bold"><Bell size={18} className="text-brand" /> Remind me to order again</h2>
+          {o.refill && !o.refill.sent ? (
+            <><p className="text-sm">We will remind you on <b>{dateTime(o.refill.remindAt).split(',')[0]}</b>. You choose the date, so set it before your medicines run out.</p>
+              <button className="btn-outline" disabled={rBusy} onClick={clearRefill}>Remove reminder</button></>
+          ) : (
+            <><p className="text-sm text-muted">{o.refill?.sent ? 'You were reminded. You can set another reminder.' : 'Pick when to be reminded. We do not know how long your medicines last, so choose based on your doctor\'s advice.'}</p>
+              <div className="flex gap-2"><select className="input flex-1" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Remind me in">
+                {[7, 14, 30, 45, 60, 90].map((d) => <option key={d} value={d}>In {d} days</option>)}</select>
+                <button className="btn-primary" disabled={rBusy} onClick={setRefill} data-testid="refill-set">Set reminder</button></div></>)}
+        </section>)}
       {!['awaiting_payment', 'cancelled', 'refund_initiated', 'refunded'].includes(o.status) && <div className="space-y-2"><button className="btn-outline" onClick={again}>Order again</button>{note && <p role="status" className="text-sm">{note} <Link className="font-semibold text-brand underline" href="/cart">Go to cart</Link></p>}</div>}
       <p className="text-sm"><Link className="font-semibold text-brand hover:underline" href={`/support?order=${id}`}>Need help with this order?</Link></p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
