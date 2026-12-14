@@ -10,6 +10,10 @@ class FilterDto {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @IsString() @MaxLength(100) manufacturer?: string;
   @IsOptional() @Matches(/^[a-z0-9-]+$/) categorySlug?: string;
+  /** Exact ingredient text, e.g. "Paracetamol (500mg)". Combination products never match a single-ingredient text. */
+  @IsOptional() @IsString() @MaxLength(200) composition?: string;
+  /** The pack must contain this word, e.g. "tablet" or "syrup". */
+  @IsOptional() @IsString() @MaxLength(30) form?: string;
 }
 class PreviewDto extends FilterDto {
   @IsBoolean() requiresPrescription: boolean;           // the value to set
@@ -36,7 +40,9 @@ export class AdminBulkController {
     const t = tokenConditions(tokens, params.length + 1); params.push(...t.params); if (tokens.length) where.push(t.sql);
     if (f.manufacturer?.trim()) { params.push(`%${f.manufacturer.trim().toLowerCase().replace(/[%_\\]/g, ' ')}%`); where.push(`lower(coalesce(m.manufacturer,'')) LIKE $${params.length}`); }
     if (f.categorySlug) { params.push(f.categorySlug); where.push(`m.category_id = (SELECT id FROM medicine_categories WHERE slug=$${params.length})`); }
-    if (!tokens.length && !f.manufacturer?.trim() && !f.categorySlug) throw new BadRequestException('Add a search word, a manufacturer or a category, so the change cannot cover the whole catalogue by accident.');
+    if (f.composition?.trim()) { params.push(f.composition.trim().toLowerCase()); where.push(`lower(coalesce(m.composition,'')) = $${params.length}`); }
+    if (f.form?.trim()) { params.push(`%${f.form.trim().toLowerCase().replace(/[%_\\]/g, ' ')}%`); where.push(`lower(coalesce(m.pack_size,'')) LIKE $${params.length}`); }
+    if (!tokens.length && !f.manufacturer?.trim() && !f.categorySlug && !f.composition?.trim()) throw new BadRequestException('Add a search word, a manufacturer, a category or an exact composition, so the change cannot cover the whole catalogue by accident.');
     return { where: where.join(' AND '), params };
   }
 

@@ -9,10 +9,10 @@ type Preview = { count: number; sample: { name: string; strength: string | null;
 
 export default function BulkCatalogue() {
   const { user } = useRequireAuth();
-  const [q, setQ] = useState(''); const [manufacturer, setManufacturer] = useState(''); const [categorySlug, setCategorySlug] = useState(''); const [cats, setCats] = useState<{ slug: string; name: string }[]>([]);
+  const [q, setQ] = useState(''); const [manufacturer, setManufacturer] = useState(''); const [composition, setComposition] = useState(''); const [form, setForm] = useState(''); const [categorySlug, setCategorySlug] = useState(''); const [cats, setCats] = useState<{ slug: string; name: string }[]>([]);
   const [rx, setRx] = useState(false); const [pv, setPv] = useState<Preview | null>(null); const [note, setNote] = useState(''); const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [hist, setHist] = useState<any[]>([]);
-  const filter = () => ({ q: q.trim() || undefined, manufacturer: manufacturer.trim() || undefined, categorySlug: categorySlug || undefined });
+  const filter = () => ({ q: q.trim() || undefined, manufacturer: manufacturer.trim() || undefined, composition: composition.trim() || undefined, form: form.trim() || undefined, categorySlug: categorySlug || undefined });
   const loadHist = useCallback(() => api<any[]>('/admin/catalogue/bulk/history').then(setHist).catch(() => {}), []);
   useEffect(() => { if (user) { api<any[]>('/admin/catalogue/categories').then(setCats).catch(() => {}); loadHist(); } }, [user, loadHist]);
 
@@ -39,6 +39,8 @@ export default function BulkCatalogue() {
         <p className="text-sm text-muted">Set whether a group of medicines needs a prescription. Restricted medicines are never changed. Making medicines over-the-counter can only be done by a super administrator, with a written reason. Every change can be undone.</p></div>
       <form onSubmit={preview} className="card grid gap-3 p-4 md:grid-cols-2" aria-label="Choose medicines">
         <label className="block text-sm">Words in the name, generic name, strength or brand<input className="input mt-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="for example: vitamin c" /></label>
+        <label className="block text-sm">Exact composition (optional)<input className="input mt-1" value={composition} onChange={(e) => setComposition(e.target.value)} placeholder="Paracetamol (500mg)" data-testid="bulk-composition" /><span className="mt-0.5 block text-xs text-muted">Matches only this ingredient and strength, never combinations.</span></label>
+        <label className="block text-sm">Form contains (optional)<input className="input mt-1" value={form} onChange={(e) => setForm(e.target.value)} placeholder="tablet" /></label>
         <label className="block text-sm">Manufacturer contains<input className="input mt-1" value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} /></label>
         <label className="block text-sm">Category<select className="input mt-1" value={categorySlug} onChange={(e) => setCategorySlug(e.target.value)}><option value="">Any category</option>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
         <fieldset className="text-sm"><legend className="mb-1">Set these medicines to</legend>
@@ -64,7 +66,7 @@ export default function BulkCatalogue() {
         {hist.length === 0 ? <p className="card p-4 text-sm text-muted">No bulk changes yet.</p> : (
           <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-line text-xs text-muted"><tr><th className="p-2">When</th><th>Who</th><th>Change</th><th>Why</th><th /></tr></thead>
             <tbody>{hist.map((h) => <tr key={h.id} className="border-b border-line align-top last:border-0"><td className="p-2">{dateTime(h.createdAt)}</td><td>{h.by}</td>
-              <td>{h.count} to {h.requiresPrescription ? 'prescription' : 'over-the-counter'}<br /><span className="text-xs text-muted">{[h.filter.q, h.filter.manufacturer, h.filter.categorySlug].filter(Boolean).join(' · ')}</span></td><td className="max-w-[16rem] text-xs">{h.note}</td>
+              <td>{h.count} to {h.requiresPrescription ? 'prescription' : 'over-the-counter'}<br /><span className="text-xs text-muted">{[h.filter.q, h.filter.manufacturer, h.filter.composition, h.filter.form, h.filter.categorySlug].filter(Boolean).join(' · ')}</span></td><td className="max-w-[16rem] text-xs">{h.note}</td>
               <td className="p-2 text-right">{h.undoneAt ? <span className="text-xs text-muted">Undone</span> : <button className="font-semibold text-brand hover:underline" onClick={() => undo(h.id)}>Undo</button>}</td></tr>)}</tbody></table></div>)}
       </section>
     </div>

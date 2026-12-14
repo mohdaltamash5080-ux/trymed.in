@@ -32,6 +32,11 @@ describe('Bulk change of the prescription flag', () => {
     expect(p.count).toBe(2); expect(p.sample.map((s: any) => s.name).sort()).toEqual([`Alpha Bulk ${stamp}`, `Beta Bulk ${stamp}`]); expect(p.needsSuperAdmin).toBe(true);
   });
 
+  it('can target one exact composition and form, so combination products are never included', async () => {
+    const p = (await ver.post('/admin/catalogue/bulk/preview').send({ composition: 'Paracetamol (500mg)', form: 'tablet', requiresPrescription: false }).expect(200)).body;
+    const direct = (await db.one<any>(`SELECT count(*)::int n FROM medicines WHERE is_active AND NOT is_restricted AND requires_prescription AND lower(composition)='paracetamol (500mg)' AND lower(pack_size) LIKE '%tablet%'`)).n;
+    expect(p.count).toBe(direct); expect(p.count).toBeGreaterThan(0);
+  });
   it('only a super admin can make medicines over-the-counter, with a reason and a matching count', async () => {
     const base = { manufacturer: maker, requiresPrescription: false, expectedCount: 2, note: NOTE, confirm: 'CHANGE' };
     await ver.post('/admin/catalogue/bulk/apply').send(base).expect(400);
