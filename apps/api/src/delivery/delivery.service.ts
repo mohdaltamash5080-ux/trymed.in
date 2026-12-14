@@ -129,7 +129,7 @@ export class DeliveryService {
       `SELECT a.status AS "assignmentStatus", o.id AS "orderId", o.order_number AS "orderNumber", ph.name AS "pharmacyName", ph.address_line AS "pharmacyAddress", ph.locality AS "pharmacyLocality",
               ST_Y(ph.location::geometry) AS "pharmacyLat", ST_X(ph.location::geometry) AS "pharmacyLng",
               o.delivery_address AS "dropAddress", ST_Y(o.delivery_location::geometry) AS "dropLat", ST_X(o.delivery_location::geometry) AS "dropLng",
-              split_part(u.full_name,' ',1) AS "customerFirstName", (o.payment_method='cod') AS "collectCash", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise", a.earning_paise AS "earningPaise"
+              split_part(u.full_name,' ',1) AS "customerFirstName", CASE WHEN a.status IN ('picked_up','out_for_delivery') THEN u.mobile END AS "customerPhone", (o.payment_method='cod') AS "collectCash", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise", a.earning_paise AS "earningPaise"
          FROM delivery_assignments a JOIN orders o ON o.id=a.order_id JOIN pharmacies ph ON ph.id=o.pharmacy_id JOIN users u ON u.id=o.user_id WHERE a.id=$1`, [a.id]);
   }
 
@@ -222,11 +222,11 @@ export class DeliveryService {
          FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [orderId, userId]);
     if (!o) throw new NotFoundException();
     const a = await this.db.one<any>(
-      `SELECT split_part(dp.full_name,' ',1) AS "partnerFirstName", dp.vehicle_type AS "vehicleType",
+      `SELECT split_part(dp.full_name,' ',1) AS "partnerFirstName", dp.vehicle_type AS "vehicleType", pu.mobile AS "partnerPhone",
               (SELECT ST_Y(t.location::geometry) FROM delivery_tracking t WHERE t.assignment_id=a.id ORDER BY t.id DESC LIMIT 1) AS lat,
               (SELECT ST_X(t.location::geometry) FROM delivery_tracking t WHERE t.assignment_id=a.id ORDER BY t.id DESC LIMIT 1) AS lng,
               (SELECT t.created_at FROM delivery_tracking t WHERE t.assignment_id=a.id ORDER BY t.id DESC LIMIT 1) AS "updatedAt", a.status
-         FROM delivery_assignments a JOIN delivery_partners dp ON dp.id=a.partner_id WHERE a.order_id=$1 AND a.status = ANY(ARRAY['accepted','picked_up','out_for_delivery','delivered']) LIMIT 1`, [orderId]);
+         FROM delivery_assignments a JOIN delivery_partners dp ON dp.id=a.partner_id JOIN users pu ON pu.id=dp.user_id WHERE a.order_id=$1 AND a.status = ANY(ARRAY['accepted','picked_up','out_for_delivery','delivered']) LIMIT 1`, [orderId]);
     let etaMinutes: number | null = null;
     if (a && a.lat != null && ['accepted', 'picked_up', 'out_for_delivery'].includes(a.status)) {
       const target = a.status === 'accepted' ? [o.pharmacyLat, o.pharmacyLng] : [o.dropLat, o.dropLng];
@@ -237,9 +237,37 @@ export class DeliveryService {
     return {
       status: o.status, pharmacy: { name: o.pharmacyName, lat: o.pharmacyLat, lng: o.pharmacyLng }, drop: { lat: o.dropLat, lng: o.dropLng },
       // The partner's position is only shared while the delivery is in progress, never after it is delivered.
-      partner: a ? (() => { const live = ['accepted', 'picked_up', 'out_for_delivery'].includes(a.status); return { firstName: a.partnerFirstName, vehicleType: a.vehicleType, lat: live ? a.lat : null, lng: live ? a.lng : null, updatedAt: live ? a.updatedAt : null }; })() : null,
+      partner: a ? (() => { const live = ['accepted', 'picked_up', 'out_for_delivery'].includes(a.status); return { firstName: a.partnerFirstName, vehicleType: a.vehicleType, phone: live ? a.partnerPhone : null, canChat: live, lat: live ? a.lat : null, lng: live ? a.lng : null, updatedAt: live ? a.updatedAt : null }; })() : null,
       etaMinutes, etaIsEstimate: true, deliveryCode: showOtp ? decrypt(o.delivery_otp_enc) : null,
     };
+  }
+
+  // ---------- customer <-> partner chat (only while the delivery is in progress) ----------
+  private async chatOrder(userId: string, side: 'customer' | 'partner', orderId?: string) {
+    if (side === 'partner') {
+      const { a } = await this.active(userId);
+      if (!a) throw new NotFoundException('No active delivery');
+      return a.order_id as string;
+    }
+    const r = await this.db.one<any>(
+      `SELECT o.id FROM orders o JOIN delivery_assignments a ON a.order_id=o.id AND a.status = ANY($3) WHERE o.id=$1 AND o.user_id=$2`, [orderId, userId, ACTIVE]);
+    if (!r) throw new NotFoundException('Chat is available only while a delivery partner is on the way');
+    return r.id as string;
+  }
+  async chatList(userId: string, side: 'customer' | 'partner', orderId?: string) {
+    const id = await this.chatOrder(userId, side, orderId);
+    const rows = await this.db.query<any>(`SELECT id, sender_kind AS "from", body, created_at AS "at" FROM delivery_messages WHERE order_id=$1 ORDER BY id DESC LIMIT 100`, [id]);
+    return rows.reverse().map((m) => ({ ...m, mine: m.from === side }));
+  }
+  async chatSend(userId: string, side: 'customer' | 'partner', body: string, orderId?: string) {
+    const text = (body ?? '').trim();
+    if (!text || text.length > 500) throw new BadRequestException('Write a message up to 500 characters');
+    const id = await this.chatOrder(userId, side, orderId);
+    const n = await this.db.one<any>(`SELECT count(*)::int AS c FROM delivery_messages WHERE order_id=$1 AND sender_user_id=$2`, [id, userId]);
+    if (n.c >= 40) throw new BadRequestException('Message limit reached for this delivery. Please call instead.');
+    await this.db.query(`INSERT INTO delivery_messages (order_id, sender_user_id, sender_kind, body) VALUES ($1,$2,$3,$4)`, [id, userId, side, text]);
+    this.live.emit(id, 'chat', {});
+    return { ok: true };
   }
 
   // ---------- admin ----------

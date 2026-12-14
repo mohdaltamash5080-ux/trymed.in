@@ -4,6 +4,7 @@ import { io } from 'socket.io-client';
 import { Bike, KeyRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { LiveMap } from './LiveMap';
+import { DeliveryChat } from './DeliveryChat';
 
 export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus?: () => void }) {
   const [t, setT] = useState<any>(null); const [live, setLive] = useState(false);
@@ -35,6 +36,7 @@ export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus
       {['picked_up', 'out_for_delivery'].includes(t.status)
         ? (p.lat != null ? <LiveMap pharmacy={t.pharmacy} drop={t.drop} partner={{ lat: p.lat, lng: p.lng }} updatedAt={p.updatedAt} /> : <p className="text-sm text-muted">Waiting for the partner's location.</p>)
         : <p className="text-sm text-muted">{p.firstName} is on the way to {t.pharmacy.name} to pick up your order. The live map opens as soon as it is picked up.</p>}
+      {p.canChat && <DeliveryChat base={`/orders/${orderId}/chat`} phone={p.phone} otherName={p.firstName} />}
       {t.deliveryCode && (
         <div className="rounded border border-brand/30 bg-brand-mint p-3">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-brand"><KeyRound size={16} /> Delivery code</p>

@@ -98,8 +98,22 @@ describe('Delivery partners, assignment, OTP, tracking, privacy', () => {
     await p1.get('/delivery/current').expect(200).then((r: any) => { expect(JSON.stringify(r.body)).not.toMatch(/Paracetamol/); expect(JSON.stringify(r.body)).not.toContain(code + '"x'); });
     await p1.post('/delivery/location').send({ lat: 28.5603, lng: 77.2903 }).expect(200);
     expect((await cust.get(`/orders/${id}/tracking`)).body.etaMinutes).toBeGreaterThan(0);
+    // Contact: numbers are shared only for this delivery. The partner's number is visible to the customer once assigned,
+    // the customer's number to the partner only after pickup.
+    const tail = String(stamp).slice(-8);
+    await db.query(`UPDATE users SET mobile=$2 WHERE email=$1`, [emails[0], `+9196${tail}`.slice(0, 13)]);
+    await db.query(`UPDATE users SET mobile=$2 WHERE email=$1`, [emails[1], `+9197${tail}`.slice(0, 13)]);
+    const tc = (await cust.get(`/orders/${id}/tracking`)).body.partner; expect(tc.phone).toBe(`+9197${tail}`.slice(0, 13)); expect(tc.canChat).toBe(true);
+    expect((await p1.get('/delivery/current')).body.customerPhone).toBeNull();
+    await cust.post(`/orders/${id}/chat`).send({ body: 'Gate 2, blue door' }).expect(200);
+    await p1.post('/delivery/current/chat').send({ body: 'On my way' }).expect(200);
+    const thread = (await p1.get('/delivery/current/chat').expect(200)).body; expect(thread.map((m: any) => m.body)).toEqual(['Gate 2, blue door', 'On my way']); expect(thread[1].mine).toBe(true);
+    await p2.get(`/orders/${id}/chat`).expect(404); await p2.post(`/orders/${id}/chat`).send({ body: 'hi' }).expect(404); // not their order
+    await p2.get('/delivery/current/chat').expect(404); // not their delivery
+    await cust.post(`/orders/${id}/chat`).send({ body: '   ' }).expect(400);
     await p1.post('/delivery/current/step').send({ action: 'start' }).expect(400); // must pick up first
     await p1.post('/delivery/current/step').send({ action: 'pickup' }).expect(200);
+    expect((await p1.get('/delivery/current')).body.customerPhone).toBe(`+9196${tail}`.slice(0, 13));
     await p1.post('/delivery/current/step').send({ action: 'start' }).expect(200);
     await p1.post('/delivery/current/release').expect(400); // too late once picked up
     const wrong = code === '0000' ? '1111' : '0000';
@@ -109,6 +123,8 @@ describe('Delivery partners, assignment, OTP, tracking, privacy', () => {
     await p1.post('/delivery/current/deliver').send({ otp: code }).expect(200);
     expect((await cust.get(`/orders/${id}`)).body).toMatchObject({ status: 'delivered', paymentStatus: 'cod_collected' });
     expect((await cust.get(`/orders/${id}/tracking`)).body.deliveryCode).toBeNull();
+    expect((await cust.get(`/orders/${id}/tracking`)).body.partner.phone).toBeNull(); // no number after delivery
+    await cust.get(`/orders/${id}/chat`).expect(404);
     expect((await p1.get('/delivery/earnings').expect(200)).body.today.trips).toBeGreaterThanOrEqual(1);
   });
   async function other(p: any, id: string) { await p.get(`/orders/${id}/tracking`).expect(404); } // another user cannot track it

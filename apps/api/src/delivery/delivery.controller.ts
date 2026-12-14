@@ -20,6 +20,7 @@ class LocDto { @Type(() => Number) @IsLatitude() lat: number; @Type(() => Number
 class OtpDto { @Matches(/^[0-9]{4}$/) otp: string; }
 class ReasonDto { @IsString() @MinLength(3) @MaxLength(300) reason: string; }
 class StepDto { @IsIn(['pickup', 'start']) action: 'pickup' | 'start'; }
+class ChatDto { @IsString() @MinLength(1) @MaxLength(500) body: string; }
 class DecisionDto { @IsIn(['approved', 'rejected', 'suspended']) decision: string; @IsOptional() @IsString() @MaxLength(300) note?: string; }
 type U = { id: string };
 
@@ -40,6 +41,8 @@ export class DeliveryController {
   @Post('current/deliver') @HttpCode(200) deliver(@CurrentUser() u: U, @Body() d: OtpDto) { return this.svc.deliver(u.id, d.otp); }
   @Post('current/fail') @HttpCode(200) fail(@CurrentUser() u: U, @Body() d: ReasonDto) { return this.svc.fail(u.id, d.reason); }
   @Post('current/release') @HttpCode(200) release(@CurrentUser() u: U) { return this.svc.release(u.id); }
+  @Get('current/chat') chatList(@CurrentUser() u: U) { return this.svc.chatList(u.id, 'partner'); }
+  @Post('current/chat') @HttpCode(200) chatSend(@CurrentUser() u: U, @Body() d: ChatDto) { return this.svc.chatSend(u.id, 'partner', d.body); }
   @Get('cash') cash(@CurrentUser() u: U) { return this.svc.cash(u.id); }
   @Get('earnings') earnings(@CurrentUser() u: U) { return this.svc.earnings(u.id); }
 }
@@ -49,6 +52,8 @@ export class DeliveryController {
 export class TrackingController {
   constructor(private readonly svc: DeliveryService) {}
   @Get('orders/:id/tracking') tracking(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.tracking(u.id, id); }
+  @Get('orders/:id/chat') chatList(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.chatList(u.id, 'customer', id); }
+  @Post('orders/:id/chat') @HttpCode(200) chatSend(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: ChatDto) { return this.svc.chatSend(u.id, 'customer', d.body, id); }
 }
 
 @Controller('admin/delivery-partners')

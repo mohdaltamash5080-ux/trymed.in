@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryChat } from '@/components/DeliveryChat';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bike, MapPin, Navigation, Store, Wallet } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -89,6 +90,7 @@ function Dashboard({ me, reload }: { me: any; reload: () => void }) {
           <h2 className="flex items-center gap-2 font-bold"><Bike size={18} className="text-brand" /> Current delivery · {cur.orderNumber}</h2>
           <div className="text-sm"><p className="flex gap-2"><Store size={16} className="mt-0.5 shrink-0 text-brand" /><span><b>Pick up:</b> {cur.pharmacyName}<br />{cur.pharmacyAddress}, {cur.pharmacyLocality}</span></p>
             <p className="mt-2 flex gap-2"><MapPin size={16} className="mt-0.5 shrink-0 text-brand" /><span><b>Deliver to:</b> {cur.customerFirstName}<br />{cur.dropAddress}</span></p></div>
+          {<DeliveryChat base="/delivery/current/chat" phone={cur.customerPhone} otherName={cur.customerFirstName} />}
           <a className="btn-outline w-full" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${cur.assignmentStatus === 'accepted' ? `${cur.pharmacyLat},${cur.pharmacyLng}` : `${cur.dropLat},${cur.dropLng}`}`}><Navigation size={16} /> Open directions</a>
           {cur.collectCash && <p className="rounded bg-accent/10 p-2 text-sm font-semibold">Collect cash: {rupees(cur.cashToCollectPaise)}</p>}
           {cur.assignmentStatus === 'accepted' && <div className="flex gap-2"><button className="btn-primary flex-1" onClick={() => step('pickup')}>Picked up from pharmacy</button><button className="btn-outline" onClick={() => confirm('Release this delivery?') && run(() => api('/delivery/current/release', { method: 'POST', body: '{}' }))}>Release</button></div>}
