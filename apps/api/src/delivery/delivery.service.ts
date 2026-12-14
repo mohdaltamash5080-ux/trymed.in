@@ -236,7 +236,8 @@ export class DeliveryService {
     const showOtp = ['delivery_assigned', 'picked_up', 'out_for_delivery'].includes(o.status) && o.delivery_otp_enc;
     return {
       status: o.status, pharmacy: { name: o.pharmacyName, lat: o.pharmacyLat, lng: o.pharmacyLng }, drop: { lat: o.dropLat, lng: o.dropLng },
-      partner: a ? { firstName: a.partnerFirstName, vehicleType: a.vehicleType, lat: a.lat, lng: a.lng, updatedAt: a.updatedAt } : null,
+      // The partner's position is only shared while the delivery is in progress, never after it is delivered.
+      partner: a ? (() => { const live = ['accepted', 'picked_up', 'out_for_delivery'].includes(a.status); return { firstName: a.partnerFirstName, vehicleType: a.vehicleType, lat: live ? a.lat : null, lng: live ? a.lng : null, updatedAt: live ? a.updatedAt : null }; })() : null,
       etaMinutes, etaIsEstimate: true, deliveryCode: showOtp ? decrypt(o.delivery_otp_enc) : null,
     };
   }

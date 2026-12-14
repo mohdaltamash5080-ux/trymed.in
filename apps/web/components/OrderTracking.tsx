@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Bike, KeyRound } from 'lucide-react';
 import { api } from '@/lib/api';
-import { TrackMap } from './TrackMap';
+import { LiveMap } from './LiveMap';
 
 export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus?: () => void }) {
   const [t, setT] = useState<any>(null); const [live, setLive] = useState(false);
@@ -31,7 +31,10 @@ export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus
         <span className="text-xs text-muted">{live ? 'Live' : 'Updating every 10 seconds'}</span>
       </div>
       {t.etaMinutes != null && <p className="text-sm"><b className="text-accent-text">About {t.etaMinutes} min</b> <span className="text-muted">· estimate from the partner's last position, not a guarantee</span></p>}
-      {p.lat != null ? <TrackMap pharmacy={t.pharmacy} drop={t.drop} partner={{ lat: p.lat, lng: p.lng }} /> : <p className="text-sm text-muted">Waiting for the partner's location.</p>}
+      {/* The map opens once the partner has picked the order up, and is gone when the order is delivered. */}
+      {['picked_up', 'out_for_delivery'].includes(t.status)
+        ? (p.lat != null ? <LiveMap pharmacy={t.pharmacy} drop={t.drop} partner={{ lat: p.lat, lng: p.lng }} updatedAt={p.updatedAt} /> : <p className="text-sm text-muted">Waiting for the partner's location.</p>)
+        : <p className="text-sm text-muted">{p.firstName} is on the way to {t.pharmacy.name} to pick up your order. The live map opens as soon as it is picked up.</p>}
       {t.deliveryCode && (
         <div className="rounded border border-brand/30 bg-brand-mint p-3">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-brand"><KeyRound size={16} /> Delivery code</p>
