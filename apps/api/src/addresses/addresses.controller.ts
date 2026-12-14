@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsIn, IsLatitude, IsLongitude, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { DbService } from '../db/db.service';
@@ -41,6 +41,20 @@ export class AddressesController {
        RETURNING ${SELECT}`,
       [u.id, d.label, d.line1, d.line2 ?? null, d.locality ?? null, d.city ?? null, d.pincode, hasPoint, d.lat ?? 0, d.lng ?? 0, makeDefault],
     );
+  }
+
+  /** Change a saved address in place. The default flag is changed only through /default. Orders already placed keep the address they were placed with. */
+  @Patch(':id')
+  async update(@CurrentUser() u: { id: string }, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: AddressDto) {
+    const hasPoint = d.lat !== undefined && d.lng !== undefined;
+    const row = await this.db.one(
+      `UPDATE addresses SET label=$3, line1=$4, line2=$5, locality=$6, city=COALESCE($7, city), pincode=$8,
+              location = CASE WHEN $9::boolean THEN ST_SetSRID(ST_MakePoint($11,$10),4326)::geography ELSE location END
+        WHERE id=$1 AND user_id=$2 RETURNING ${SELECT}`,
+      [id, u.id, d.label, d.line1, d.line2 ?? null, d.locality ?? null, d.city ?? null, d.pincode, hasPoint, d.lat ?? 0, d.lng ?? 0],
+    );
+    if (!row) throw new NotFoundException();
+    return row;
   }
 
   @Post(':id/default')
