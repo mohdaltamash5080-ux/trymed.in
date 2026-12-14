@@ -16,7 +16,7 @@ interface Addr { id: string; label: string; line1: string; pincode: string; isDe
 function Checkout() {
   const { user } = useRequireAuth();
   const sp = useSearchParams(); const router = useRouter();
-  const { items, clearPharmacy } = useCart(); const { loc, setModalOpen } = useLocation();
+  const { items, clearPharmacy } = useCart(); const { loc, setModalOpen, nearby, etaMinutes, storesClosed } = useLocation();
   const pharmacyId = sp.get('pharmacy'); const quotationId = sp.get('quotation'); const rxId = sp.get('rx');
   const [rx, setRx] = useState<any>(null);
   const [addrs, setAddrs] = useState<Addr[] | null>(null); const [addressId, setAddressId] = useState('');
@@ -56,6 +56,12 @@ function Checkout() {
     if (when !== 'later' || !schedPharmacy) return;
     api(`/orders/slots?pharmacyId=${schedPharmacy}`).then((r) => { setSlotDays(r.days); setDayIdx((i) => (r.days[i]?.slots.length ? i : Math.max(0, r.days.findIndex((d: any) => d.slots.length)))); }).catch((e) => setError(e.message));
   }, [when, schedPharmacy]);
+  // A prescription or quotation order goes to one fixed pharmacy; any other order goes to the nearest open one.
+  const fixedPharmacy = rxOk ? rx?.pharmacyId : quotationId ? preview?.pharmacyId : null;
+  const fixedPh = fixedPharmacy ? nearby?.pharmacies.find((p) => p.id === fixedPharmacy) : undefined;
+  const closed = fixedPharmacy ? !!fixedPh && !fixedPh.openNow : storesClosed;      // closed: only a scheduled delivery makes sense
+  const eta = fixedPharmacy ? (fixedPh?.openNow ? fixedPh.estimatedDeliveryMinutes : null) : etaMinutes;
+  useEffect(() => { if (closed) setWhen('later'); }, [closed]);
   const scheduledFor = when === 'later' && slot ? slot : undefined;
   // Delivered as soon as possible: the order goes to the pharmacy with the shortest delivery time, not necessarily the one the items were added from.
   const payload = useMemo(() => ({ ...(quotationId ? { addressId, quotationId, paymentMethod: method } : rxOk ? { addressId, items: lines, prescriptionId: rxId, paymentMethod: method } : { addressId, pharmacyId, items: lines, paymentMethod: method }), ...(scheduledFor ? { scheduledFor } : {}), ...(!quotationId && !rxOk && !scheduledFor ? { nearest: true } : {}) }), [addressId, quotationId, pharmacyId, lines, method, scheduledFor, rxOk, rxId]);
@@ -111,9 +117,9 @@ function Checkout() {
         <MapPicker open={mapOpen} initial={pin ?? loc} onClose={() => setMapOpen(false)} onConfirm={(p) => { setMapOpen(false); setPin({ lat: p.lat, lng: p.lng, label: p.locality || p.line.split(',')[0] || 'selected spot' }); setForm((f) => ({ ...f, line1: p.line || f.line1, pincode: p.pincode || f.pincode })); }} />
         <section className="card p-4" data-testid="delivery-time">
           <h2 className="font-bold">Delivery time</h2>
-          {rxOk && rx?.pharmacyOpensAt && <p className="mt-2 rounded border border-accent/40 bg-accent/10 p-2 text-sm" role="status" data-testid="rx-closed-checkout"><b>{rx.pharmacyName} is closed now</b> and opens {opensLabel(rx.pharmacyOpensAt)}. Its pharmacist checks your prescription then. You can place the order now and schedule the delivery for a time that suits you.</p>}
+          {closed && <p className="mt-2 rounded border border-accent/40 bg-accent/10 p-2 text-sm" role="status" data-testid="closed-checkout">{rxOk && rx?.pharmacyOpensAt ? <><b>{rx.pharmacyName} is closed now</b> and opens {opensLabel(rx.pharmacyOpensAt)}. Its pharmacist checks your prescription then. Choose a delivery time below.</> : <><b>Stores are closed now.</b> Choose a time for your delivery when they are open.</>}</p>}
           {rxOk && <p className="mt-2 text-xs text-muted">The pharmacist checks the prescription first. A scheduled order is delivered in your window once it is approved, so choose a window a little after the shop opens.</p>}
-          <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'now' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'now'} onChange={() => { setWhen('now'); setSlot(''); }} /><span><b>As soon as possible</b><br /><span className="text-xs text-muted">Delivered as soon as the pharmacy has packed it and a delivery partner is free. When many people are ordering it can take longer and the delivery fee may be higher.</span></span></label>
+          {!closed && <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'now' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'now'} onChange={() => { setWhen('now'); setSlot(''); }} /><span><b data-testid="eta-now">{eta ? `Delivery in ${eta} minutes` : 'As soon as possible'}</b><br /><span className="text-xs text-muted">Delivered as soon as the pharmacy has packed it and a delivery partner is free. When many people are ordering it can take longer and the delivery fee may be higher.</span></span></label>}
           <label className={`mt-2 flex cursor-pointer items-start gap-3 rounded border p-3 text-sm ${when === 'later' ? 'border-brand' : 'border-line'}`}><input type="radio" name="when" className="mt-1" checked={when === 'later'} onChange={() => setWhen('later')} /><span><b>Schedule for later</b><br /><span className="text-xs text-muted">Pick a one-hour window up to 2 days ahead. Scheduled orders pay the normal delivery fee, even in busy times.</span></span></label>
           {when === 'later' && (slotDays === null ? <div className="skeleton mt-3 h-16" /> : slotDays.every((d) => !d.slots.length) ? <p className="mt-3 text-sm text-muted">This pharmacy has no delivery windows open for booking right now. Choose “As soon as possible” instead.</p> : (
             <div className="mt-3">
