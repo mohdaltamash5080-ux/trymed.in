@@ -44,7 +44,7 @@ export function Header() {
           </span>
           <span className="flex items-center gap-1 truncate text-xs text-charcoal">
             <MapPin size={12} className="shrink-0 text-brand" />
-            <span className="truncate">{loc ? loc.label : 'Select location'}</span>
+            <span className="truncate">{loc ? (loc.name ? `${loc.name} - ${loc.label}` : loc.label) : 'Select location'}</span>
             <ChevronDown size={12} className="shrink-0" />
           </span>
         </button>

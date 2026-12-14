@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import { usePathname } from 'next/navigation';
 import { api, NearbyResult } from './api';
 
-export interface Loc { label: string; lat: number; lng: number }
+/** `addressId` and `name` are set when the customer picked one of their saved addresses ('Home', 'Work' or 'Other'). */
+export interface Loc { label: string; lat: number; lng: number; addressId?: string; name?: string }
 interface Ctx {
   loc: Loc | null; nearby: NearbyResult | null; loading: boolean; modalOpen: boolean;
   setModalOpen(v: boolean): void; setLoc(l: Loc): void; etaMinutes: number | null; storesClosed: boolean;

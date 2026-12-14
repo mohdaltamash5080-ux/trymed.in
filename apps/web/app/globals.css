@@ -152,3 +152,8 @@ html.no-splash .splash { display: none; }
   .tab-icon, .tab-bar, .strip { transition: none; }
   .row-out { opacity: 0; }
 }
+
+/* Location sheet slides up from the bottom on phones */
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-in { animation: sheet-in .25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .sheet-in { animation: none; } }

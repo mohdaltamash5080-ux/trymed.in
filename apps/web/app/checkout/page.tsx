@@ -47,7 +47,7 @@ function Checkout() {
       {lines.length > 0 && <p className="mt-2 text-xs text-muted">The other items in your cart can be ordered now without it.</p>}
     </section>));
 
-  const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
+  const loadAddrs = () => api<Addr[]>('/addresses').then((a) => { setAddrs(a); setAddressId((cur) => cur || (a.find((x) => x.id === loc?.addressId && x.lat != null) ?? a.find((x) => x.isDefault && x.lat != null) ?? a.find((x) => x.lat != null))?.id || ''); });
   useEffect(() => { if (user) { loadAddrs().catch(() => setAddrs([])); api('/payments/config').then(setPayCfg).catch(() => setPayCfg({ available: false })); } }, [user]);
 
   // A prescription order is delivered by the pharmacy the prescription was shared with, so its delivery windows come from that pharmacy.
