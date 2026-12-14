@@ -108,6 +108,9 @@ describe('Delivery partners, assignment, OTP, tracking, privacy', () => {
     await cust.post(`/orders/${id}/chat`).send({ body: 'Gate 2, blue door' }).expect(200);
     await p1.post('/delivery/current/chat').send({ body: 'On my way' }).expect(200);
     const thread = (await p1.get('/delivery/current/chat').expect(200)).body; expect(thread.map((m: any) => m.body)).toEqual(['Gate 2, blue door', 'On my way']); expect(thread[1].mine).toBe(true);
+    const alerts = await db.query<any>(`SELECT n.link, n.body, n.title FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.kind='chat' AND u.email = ANY($1)`, [[emails[0], emails[1]]]);
+    expect(alerts.map((x: any) => x.link).sort()).toEqual(['/delivery', `/orders/${id}`].sort()); // one alert each way
+    expect(JSON.stringify(alerts)).not.toContain('Gate 2'); // message text is not in the alert
     await p2.get(`/orders/${id}/chat`).expect(404); await p2.post(`/orders/${id}/chat`).send({ body: 'hi' }).expect(404); // not their order
     await p2.get('/delivery/current/chat').expect(404); // not their delivery
     await cust.post(`/orders/${id}/chat`).send({ body: '   ' }).expect(400);

@@ -254,6 +254,19 @@ export class DeliveryService {
     if (!r) throw new NotFoundException('Chat is available only while a delivery partner is on the way');
     return r.id as string;
   }
+  /** Push + notification-centre entry for the other person. The text is not copied into the alert (it shows on lock screens); at most one alert a minute per person. */
+  private async notifyChat(orderId: string, from: 'customer' | 'partner') {
+    try {
+      const r = await this.db.one<any>(
+        `SELECT o.user_id AS "customerId", dp.user_id AS "partnerUserId", split_part(cu.full_name,' ',1) AS "customerName", split_part(dp.full_name,' ',1) AS "partnerName"
+           FROM orders o JOIN users cu ON cu.id=o.user_id JOIN delivery_assignments a ON a.order_id=o.id AND a.status = ANY($2) JOIN delivery_partners dp ON dp.id=a.partner_id WHERE o.id=$1`, [orderId, ACTIVE]);
+      if (!r) return;
+      const to = from === 'customer' ? r.partnerUserId : r.customerId;
+      const link = from === 'customer' ? '/delivery' : `/orders/${orderId}`;
+      if (await this.db.one(`SELECT 1 FROM notifications WHERE user_id=$1 AND kind='chat' AND link=$2 AND created_at > now() - interval '60 seconds'`, [to, link])) return;
+      await this.notes.notify(to, 'chat', from === 'customer' ? `${r.customerName || 'Customer'} sent you a message` : `${r.partnerName || 'Your delivery partner'} sent you a message`, 'Open the app to read and reply.', link);
+    } catch { /* an alert failure must never block the message itself */ }
+  }
   async chatList(userId: string, side: 'customer' | 'partner', orderId?: string) {
     const id = await this.chatOrder(userId, side, orderId);
     const rows = await this.db.query<any>(`SELECT id, sender_kind AS "from", body, created_at AS "at" FROM delivery_messages WHERE order_id=$1 ORDER BY id DESC LIMIT 100`, [id]);
@@ -267,6 +280,7 @@ export class DeliveryService {
     if (n.c >= 40) throw new BadRequestException('Message limit reached for this delivery. Please call instead.');
     await this.db.query(`INSERT INTO delivery_messages (order_id, sender_user_id, sender_kind, body) VALUES ($1,$2,$3,$4)`, [id, userId, side, text]);
     this.live.emit(id, 'chat', {});
+    await this.notifyChat(id, side);
     return { ok: true };
   }
 
