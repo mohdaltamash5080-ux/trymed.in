@@ -17,7 +17,9 @@ import { Splash } from '@/components/Splash';
 import { RequiredMarks } from '@/components/RequiredMarks';
 
 export const metadata: Metadata = {
-  title: { default: 'trymed — Medicines. Minutes away.', template: '%s · trymed' },
+  metadataBase: new URL('https://trymed.in'), // makes canonical and social-share links absolute
+  applicationName: 'TryMed',
+  title: { default: 'TryMed — Medicines. Minutes away.', template: '%s · TryMed' },
   description: 'Order medicines and healthcare products from licensed pharmacies near you.',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'TRYMED', statusBarStyle: 'default' },
