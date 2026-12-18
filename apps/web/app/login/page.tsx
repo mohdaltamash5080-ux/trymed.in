@@ -1,4 +1,5 @@
 'use client';
+import { PasswordInput } from '@/components/PasswordInput';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -130,7 +131,7 @@ export default function Login() {
           <form onSubmit={submitEmail} className="mt-4 space-y-3">
             {mode === 'register' && <div><label htmlFor="n2" className="text-sm font-medium">Full name</label><input id="n2" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} required /></div>}
             <div><label htmlFor="em" className="text-sm font-medium">Email</label><input id="em" type="email" className="input mt-1" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-            {mode !== 'forgot' && <div><label htmlFor="pw" className="text-sm font-medium">Password</label><input id="pw" type="password" className="input mt-1" value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'register' ? 8 : undefined} required /></div>}
+            {mode !== 'forgot' && <div><label htmlFor="pw" className="text-sm font-medium">Password</label><PasswordInput id="pw" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'register' ? 8 : undefined} required /></div>}
             {mode === 'register' && <ThemeChoice value={theme} onChange={setTheme} name="theme-signup" />}
             <button className="btn-primary w-full" disabled={busy}>{mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Login'}</button>
             <div className="flex justify-between text-sm">

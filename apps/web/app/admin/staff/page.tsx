@@ -1,4 +1,5 @@
 'use client';
+import { PasswordInput } from '@/components/PasswordInput';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { ROLE_LABEL, type AdminRole } from '@/lib/adminNav';
@@ -25,7 +26,7 @@ export default function AdminStaff() {
       <form onSubmit={create} className="card h-fit space-y-3 p-4"><h2 className="font-bold">Add an admin</h2>
         <label className="block text-sm">Full name<input className="input mt-1" required value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></label>
         <label className="block text-sm">Email<input type="email" className="input mt-1" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
-        <label className="block text-sm">Initial password (12+ characters)<input type="password" minLength={12} className="input mt-1" required autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
+        <label className="block text-sm">Initial password (12+ characters)<PasswordInput minLength={12} required autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <label className="block text-sm">Role<select className="input mt-1" value={f.adminRole} onChange={(e) => setF({ ...f, adminRole: e.target.value as AdminRole })}>{ROLES.map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}</select></label>
         <p className="text-xs text-muted">{DESC[f.adminRole]}. Share the password through a secure channel; the person should change it with "forgot password".</p>
         <button className="btn-primary">Create admin</button></form>
