@@ -2,12 +2,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ReactNode } from 'react';
-import { Banknote, Bike, BookOpen, ClipboardList, Headset, LayoutDashboard, RotateCcw, Settings, Store, Users, Wallet } from 'lucide-react';
+import { Banknote, Bike, BookOpen, ClipboardList, Headset, ImageIcon, LayoutDashboard, RotateCcw, Settings, Store, Users, Wallet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { ADMIN_NAV, ROLE_LABEL } from '@/lib/adminNav';
 import { AreaGuard } from '@/components/AreaGuard';
 
-const ICONS: Record<string, any> = { '/admin': LayoutDashboard, '/admin/pharmacies': Store, '/admin/delivery': Bike, '/admin/catalogue': BookOpen, '/admin/orders': ClipboardList, '/admin/refunds': RotateCcw, '/admin/settlements': Wallet, '/admin/cod': Banknote, '/admin/support': Headset, '/admin/settings': Settings, '/admin/staff': Users };
+const ICONS: Record<string, any> = { '/admin': LayoutDashboard, '/admin/pharmacies': Store, '/admin/delivery': Bike, '/admin/catalogue': BookOpen, '/admin/photos': ImageIcon, '/admin/orders': ClipboardList, '/admin/refunds': RotateCcw, '/admin/settlements': Wallet, '/admin/cod': Banknote, '/admin/support': Headset, '/admin/settings': Settings, '/admin/staff': Users };
 
 /** Friendly block for admin areas the signed-in staff role cannot use. The API enforces the same rules; this only avoids showing empty, failing pages. */
 export default function AdminLayout({ children }: { children: ReactNode }) { return <AreaGuard area="admin"><AdminShell>{children}</AdminShell></AreaGuard>; }
