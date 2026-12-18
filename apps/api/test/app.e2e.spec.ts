@@ -58,6 +58,7 @@ describe('API (requires seeded PostgreSQL)', () => {
   it('reports whether mobile OTP can actually deliver codes', async () => {
     const r = await request(app.getHttpServer()).get('/auth/config').expect(200);
     expect(r.body.otpAvailable).toBe(true); // tests run in demo mode; production without an SMS sender reports false
+    expect(r.body.onlinePayments).toBe(false); // true only with a provider set to production, never for sandbox or demo
   });
 
   it('rejects invalid coordinates', async () => {

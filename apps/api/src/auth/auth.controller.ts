@@ -1,3 +1,4 @@
+import { onlinePaymentsLive } from '../payments/live';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -92,7 +93,7 @@ export class AuthController {
   @Patch('profile') @UseGuards(AuthGuard) @MfaExempt() @HttpCode(200)
   profile(@CurrentUser() u: { id: string }, @Body() dto: ProfileDto) { return this.auth.setName(u.id, dto.fullName); }
 
-  @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable(), emailOtpAvailable: this.emailOtp.available() }; }
+  @Get('config') signInConfig() { return { otpAvailable: this.auth.otpAvailable(), emailOtpAvailable: this.emailOtp.available(), onlinePayments: onlinePaymentsLive() }; }
 
   @Get('me') @UseGuards(AuthGuard) @MfaExempt()
   me(@CurrentUser() u: { id: string; mfa?: boolean }) { return this.auth.me(u.id, u.mfa === true); }

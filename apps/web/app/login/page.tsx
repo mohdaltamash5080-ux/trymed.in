@@ -19,12 +19,13 @@ export default function Login() {
   const { refresh, user: current, logout } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
   const [tab, setTab] = useState<Tab>('otp'); const [otpOk, setOtpOk] = useState(true);
   const [eotpOk, setEotpOk] = useState(false);
-  useEffect(() => { api<{ otpAvailable: boolean; emailOtpAvailable?: boolean }>('/auth/config').then((c) => { setEotpOk(!!c.emailOtpAvailable); if (!c.otpAvailable) { setOtpOk(false); setTab(c.emailOtpAvailable ? 'eotp' : 'email'); } }).catch(() => {}); }, []);
+  useEffect(() => { api<{ otpAvailable: boolean; emailOtpAvailable?: boolean; onlinePayments?: boolean }>('/auth/config').then((c) => { setEotpOk(!!c.emailOtpAvailable); setPayOnline(!!c.onlinePayments); if (!c.otpAvailable) { setOtpOk(false); setTab(c.emailOtpAvailable ? 'eotp' : 'email'); } }).catch(() => {}); }, []);
   // Email code (MojoAuth): one flow for both signing in and creating an account.
   const [eSent, setESent] = useState(false); const [eCode, setECode] = useState(''); const [eDemo, setEDemo] = useState(''); const [eTicket, setETicket] = useState('');
   const [mode, setMode] = useState<Mode>('login');
   const [mobile, setMobile] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('');
   const [sent, setSent] = useState(false); const [demoCode, setDemoCode] = useState(''); const [needName, setNeedName] = useState(false);
+  const [payOnline, setPayOnline] = useState(false);
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [error, setError] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
 
@@ -153,7 +154,7 @@ export default function Login() {
         <ul className="max-w-md space-y-6">
           <li className="flex gap-4"><MapPin className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">The nearest open pharmacy</p><p className="text-sm text-white/75">We pick by real road time, and move to the next shop if one does not respond.</p></div></li>
           <li className="flex gap-4"><ClipboardCheck className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">Prescriptions checked by a pharmacist</p><p className="text-sm text-white/75">Upload it with your order. The pharmacist confirms it before anything is packed.</p></div></li>
-          <li className="flex gap-4"><Wallet className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">Cash on delivery</p><p className="text-sm text-white/75">Pay when it reaches your door.</p></div></li>
+          <li className="flex gap-4"><Wallet className="mt-1 shrink-0 text-[#9BE0CC]" size={22} aria-hidden /><div><p className="font-semibold">{payOnline ? 'Pay online or on delivery' : 'Cash on delivery'}</p><p className="text-sm text-white/75">{payOnline ? 'Pay by UPI or card, or pay cash when it reaches your door.' : 'Pay when it reaches your door.'}</p></div></li>
         </ul>
       </aside>
     </div>
