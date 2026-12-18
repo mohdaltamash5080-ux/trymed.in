@@ -58,3 +58,15 @@ export class HoursDto {
 export class RadiusDto {
   @Type(() => Number) @IsInt({ message: 'Delivery radius must be a whole number of metres' }) @Min(500, { message: 'Delivery radius must be at least 500 metres' }) @Max(10000, { message: 'Delivery radius can be at most 10000 metres' }) radiusM: number;
 }
+
+/** A medicine a pharmacy asks TRYMED to add. It is always created as prescription-only and hidden until an admin approves it. */
+export class SubmitMedicineDto {
+  @IsString() @MinLength(2) @MaxLength(150) name: string;
+  @IsOptional() @IsString() @MaxLength(100) brand?: string;
+  @IsOptional() @IsString() @MaxLength(150) genericName?: string;
+  @IsOptional() @IsString() @MaxLength(150) manufacturer?: string;
+  @IsOptional() @IsString() @MaxLength(300) composition?: string;
+  @IsOptional() @IsString() @MaxLength(60) strength?: string;
+  @IsString() @MinLength(1) @MaxLength(80) packSize: string;
+  @Matches(/^[a-z0-9-]+$/) categorySlug: string;
+}

@@ -8,7 +8,10 @@ import { useRequireAuth } from '@/lib/useRequireAuth';
 import { PopularMedicines } from '@/components/PopularMedicines';
 
 interface Cat { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; alreadyListed: boolean; manufacturer?: string | null; requiresColdChain?: boolean; referencePricePaise?: number | null }
-interface Item { id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; sellingPricePaise: number; quantity: number; reserved: number; isAvailable: boolean; nearestExpiry: string | null }
+interface Item { canPhoto?: boolean; id: string; name: string; strength?: string; packSize?: string; requiresPrescription: boolean; mrpPaise: number; sellingPricePaise: number; quantity: number; reserved: number; isAvailable: boolean; nearestExpiry: string | null }
+
+interface Sub { id: string; name: string; brand?: string; strength?: string; packSize?: string; status: string; note?: string }
+const NEW_EMPTY = { name: '', brand: '', genericName: '', manufacturer: '', composition: '', strength: '', packSize: '', categorySlug: '' };
 
 export default function Inventory() {
   const { user } = useRequireAuth();
@@ -16,6 +19,11 @@ export default function Inventory() {
   const [q, setQ] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adding, setAdding] = useState(false); const [popular, setPopular] = useState(false); const [cat, setCat] = useState<Cat[]>([]); const [cq, setCq] = useState('');
   const [pick, setPick] = useState<Cat | null>(null); const [qty, setQty] = useState(''); const [price, setPrice] = useState(''); const [mrp, setMrp] = useState('');
+  const [subs, setSubs] = useState<Sub[]>([]); const [newOpen, setNewOpen] = useState(false); const [nf, setNf] = useState(NEW_EMPTY); const [cats, setCats] = useState<{ slug: string; name: string }[]>([]);
+  const loadSubs = useCallback(() => api<Sub[]>('/partner/medicines').then(setSubs).catch(() => {}), []);
+  useEffect(() => { if (user) loadSubs(); }, [user, loadSubs]);
+  useEffect(() => { if (newOpen && cats.length === 0) api<any[]>('/categories').then((c) => { setCats(c); setNf((x) => (x.categorySlug ? x : { ...x, categorySlug: c[0]?.slug ?? '' })); }).catch(() => {}); }, [newOpen, cats.length]);
+  const submitNew = (e: React.FormEvent) => { e.preventDefault(); act(async () => { await api('/partner/medicines', { method: 'POST', body: JSON.stringify(nf) }); setNf({ ...NEW_EMPTY, categorySlug: cats[0]?.slug ?? '' }); setNewOpen(false); loadSubs(); }, 'Sent to TRYMED for approval. Once approved, search for it under Add product and enter your price and stock.'); };
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
 
@@ -81,12 +89,22 @@ export default function Inventory() {
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={() => { setAdding(!adding); setPick(null); }}><Plus size={16} /> Add product</button>
           <button className="btn-outline" onClick={() => setPopular(!popular)}>Popular medicines</button>
+          <button className="btn-outline" onClick={() => setNewOpen(!newOpen)}>Medicine not in catalogue?</button>
           <label className="btn-outline cursor-pointer"><Upload size={16} /> Import CSV<input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
           <a className="btn-outline" href="/api/partner/inventory-export.csv"><Download size={16} /> Export CSV</a>
         </div>
       </div>
       {msg && <p role="status" className={`rounded border p-2 text-sm ${msg.ok ? 'border-brand/30 bg-brand-mint text-brand' : 'border-danger/30 bg-danger/5 text-danger'}`}>{msg.text}</p>}
       {importErrors.length > 0 && <ul className="card max-h-40 overflow-auto p-3 text-xs text-danger">{importErrors.map((e) => <li key={e.row}>Row {e.row}: {e.message}</li>)}</ul>}
+
+      {newOpen && (
+        <form onSubmit={submitNew} className="card grid gap-3 p-4 md:grid-cols-3" aria-label="Request a new medicine">
+          <div className="md:col-span-3"><h2 className="font-bold">Request a medicine that is missing</h2><p className="text-xs text-muted">TRYMED checks it and sets whether it needs a prescription. Customers cannot see it until it is approved. After approval you can add your own photo of the pack.</p></div>
+          {([['name', 'Name', true], ['brand', 'Brand'], ['genericName', 'Generic name'], ['manufacturer', 'Manufacturer'], ['composition', 'Composition'], ['strength', 'Strength'], ['packSize', 'Pack size, e.g. strip of 10', true]] as [keyof typeof NEW_EMPTY, string, boolean?][]).map(([k, label, req]) => <label key={k} className="block text-sm">{label}<input className="input mt-1" required={req} value={nf[k]} onChange={(e) => setNf({ ...nf, [k]: e.target.value })} /></label>)}
+          <label className="block text-sm">Category<select className="input mt-1" value={nf.categorySlug} onChange={(e) => setNf({ ...nf, categorySlug: e.target.value })}>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
+          <div className="md:col-span-3"><button className="btn-primary">Send for approval</button></div>
+        </form>)}
+      {subs.length > 0 && <div className="card p-3 text-sm"><h2 className="font-bold">Medicines you requested</h2><ul className="mt-1 divide-y divide-line">{subs.map((s) => <li key={s.id} className="flex flex-wrap justify-between gap-2 py-1.5"><span>{s.name}<span className="text-xs text-muted"> {[s.brand, s.strength, s.packSize].filter(Boolean).join(' · ')}</span></span><span className={`text-xs ${s.status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{s.status === 'pending' ? 'Waiting for TRYMED approval' : s.status === 'approved' ? 'Approved: add it under Add product' : `Rejected${s.note ? `: ${s.note}` : ''}`}</span></li>)}</ul></div>}
 
       {popular && <PopularMedicines onDone={(text, ok) => { setMsg({ ok, text }); if (ok) setPopular(false); load(); }} />}
 
@@ -132,7 +150,7 @@ export default function Inventory() {
                     <button className="font-semibold text-brand hover:underline" onClick={() => adjust(i)}>Stock</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => changePrice(i)}>Price</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ isAvailable: !i.isAvailable }) }), i.isAvailable ? 'Product hidden' : 'Product listed')}>{i.isAvailable ? 'Hide' : 'List'}</button>
-                    <label className="cursor-pointer font-semibold text-brand hover:underline">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>{photos[i.id] && <span title={photos[i.id].status === 'pending' ? 'TRYMED checks each photo before customers see it. This usually needs one approval.' : photos[i.id].reason} className={`ml-1 text-xs ${photos[i.id].status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{photos[i.id].status === 'pending' ? 'Waiting for TRYMED approval' : photos[i.id].status === 'approved' ? 'approved' : `rejected${photos[i.id].reason ? `: ${photos[i.id].reason}` : ''}`}</span>}
+                    {i.canPhoto && <label className="cursor-pointer font-semibold text-brand hover:underline">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>}{photos[i.id] && <span title={photos[i.id].status === 'pending' ? 'TRYMED checks each photo before customers see it. This usually needs one approval.' : photos[i.id].reason} className={`ml-1 text-xs ${photos[i.id].status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{photos[i.id].status === 'pending' ? 'Waiting for TRYMED approval' : photos[i.id].status === 'approved' ? 'approved' : `rejected${photos[i.id].reason ? `: ${photos[i.id].reason}` : ''}`}</span>}
                     <button aria-label={`Stock history for ${i.name}`} className="align-middle text-muted hover:text-charcoal" onClick={() => showHist(i)}><History size={14} /></button>
                   </td>
                 </tr>))}

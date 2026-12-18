@@ -39,8 +39,10 @@ export class PhotosService {
     if (file.size > MAX_PHOTO_BYTES) throw new BadRequestException('The photo is too large. Use one under 200 KB.');
     const mime = sniffImage(file.buffer);
     if (!mime) throw new BadRequestException('Only JPG, PNG or WebP photos are accepted');
-    const inv = await this.db.one<any>(`SELECT medicine_id FROM pharmacy_inventory WHERE id=$1 AND pharmacy_id=$2`, [inventoryId, pharmacyId]);
+    // Catalogue photos belong to TRYMED admins. A pharmacy may add a photo only to a medicine it added itself.
+    const inv = await this.db.one<any>(`SELECT i.medicine_id, (m.added_by_pharmacy_id = i.pharmacy_id) AS own FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.id=$1 AND i.pharmacy_id=$2`, [inventoryId, pharmacyId]);
     if (!inv) throw new NotFoundException();
+    if (!inv.own) throw new ForbiddenException('Photos for catalogue medicines are added by TRYMED. You can add photos for medicines you added yourself.');
     // One photo per pharmacy per product; a new upload replaces it and goes back to review.
     const r = await this.db.one<any>(
       `INSERT INTO medicine_images (medicine_id, pharmacy_id, uploaded_by, mime, data) VALUES ($1,$2,$3,$4,$5)
@@ -48,6 +50,23 @@ export class PhotosService {
        RETURNING id`, [inv.medicine_id, pharmacyId, userId, mime, file.buffer]);
     await this.syncProduct(inv.medicine_id); // a replaced approved photo must stop showing until it is approved again
     return { id: r.id, status: 'pending' };
+  }
+
+  /** An admin sets the catalogue photo. It is approved on upload and replaces any earlier admin photo. */
+  async adminUpload(adminId: string, medicineId: string, file?: { buffer: Buffer; size: number }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a photo to upload');
+    if (file.size > MAX_PHOTO_BYTES) throw new BadRequestException('The photo is too large. Use one under 200 KB.');
+    const mime = sniffImage(file.buffer);
+    if (!mime) throw new BadRequestException('Only JPG, PNG or WebP photos are accepted');
+    const med = await this.db.one<any>(`SELECT 1 FROM medicines WHERE id=$1`, [medicineId]);
+    if (!med) throw new NotFoundException();
+    const r = await this.db.one<any>(
+      `INSERT INTO medicine_images (medicine_id, pharmacy_id, uploaded_by, mime, data, status, reviewed_by, reviewed_at) VALUES ($1,NULL,$2,$3,$4,'approved',$2,now())
+       ON CONFLICT (medicine_id) WHERE pharmacy_id IS NULL DO UPDATE SET uploaded_by=EXCLUDED.uploaded_by, mime=EXCLUDED.mime, data=EXCLUDED.data, status='approved', reject_reason=NULL, reviewed_by=EXCLUDED.reviewed_by, reviewed_at=now(), created_at=now()
+       RETURNING id`, [medicineId, adminId, mime, file.buffer]);
+    await this.syncProduct(medicineId);
+    await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'catalogue.photo','medicine',$2)`, [adminId, medicineId]);
+    return { id: r.id, status: 'approved' };
   }
 
   /** Points the product at its newest approved photo, or clears it if none is left. */
@@ -98,6 +117,10 @@ export class PhotosController {
   @Post('partner/inventory/:id/photo') @UseGuards(AuthGuard) @Throttle({ default: { limit: 60, ttl: 3600_000 } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES + 1, files: 1 } }))
   upload(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @UploadedFile() file?: { buffer: Buffer; size: number }) { return this.svc.upload(u.id, id, file); }
+
+  @Post('admin/catalogue/:id/photo') @UseGuards(AuthGuard) @Roles('admin') @AdminRoles('verifier') @Throttle({ default: { limit: 200, ttl: 3600_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES + 1, files: 1 } }))
+  adminUpload(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @UploadedFile() file?: { buffer: Buffer; size: number }) { return this.svc.adminUpload(u.id, id, file); }
 
   @Get('partner/photos') @UseGuards(AuthGuard) mine(@CurrentUser() u: U) { return this.svc.myStatuses(u.id); }
 

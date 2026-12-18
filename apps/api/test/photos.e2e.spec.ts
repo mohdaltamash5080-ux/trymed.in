@@ -20,8 +20,10 @@ describe('Product photos', () => {
     const r = await db.one<any>(`SELECT i.id, i.medicine_id FROM pharmacy_inventory i JOIN pharmacy_staff s ON s.pharmacy_id=i.pharmacy_id JOIN users u ON u.id=s.user_id WHERE u.email='demo-owner@trymed.test' LIMIT 1`);
     invId = r.id; medId = r.medicine_id;
     await db.query(`DELETE FROM medicine_images WHERE medicine_id=$1`, [medId]);
+    // Pharmacies may photograph only medicines they added themselves, so mark this one as the owner's own for the test.
+    await db.query(`UPDATE medicines SET added_by_pharmacy_id=(SELECT pharmacy_id FROM pharmacy_inventory WHERE id=$2) WHERE id=$1`, [medId, invId]);
   });
-  afterAll(async () => { await db.query(`DELETE FROM medicine_images WHERE medicine_id=$1`, [medId]); await db.query(`UPDATE medicines SET image_url=NULL WHERE id=$1`, [medId]); await app.close(); });
+  afterAll(async () => { await db.query(`DELETE FROM medicine_images WHERE medicine_id=$1`, [medId]); await db.query(`UPDATE medicines SET image_url=NULL, added_by_pharmacy_id=NULL WHERE id=$1`, [medId]); await app.close(); });
 
   it('accepts only real images under 200 KB, from pharmacy staff', async () => {
     await cust.post(`/partner/inventory/${invId}/photo`).attach('file', PNG, 'p.png').expect(401);

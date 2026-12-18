@@ -22,6 +22,26 @@ export default function AdminCatalogue() {
     try { await api(editId ? `/admin/catalogue/${editId}` : '/admin/catalogue', { method: editId ? 'PUT' : 'POST', body: JSON.stringify(f) }); setMsg(editId ? 'Medicine updated.' : 'Medicine added.'); reset(); load(); } catch (x: any) { setErr(x.message); }
   };
   const toggle = async (r: any) => { if (r.isActive && !confirm(`Withdraw ${r.name}? It disappears from search and cannot be ordered. Existing orders are unaffected.`)) return; try { await api(`/admin/catalogue/${r.id}/active`, { method: 'POST', body: JSON.stringify({ active: !r.isActive }) }); load(); } catch (x: any) { setErr(x.message); } };
+  const review = async (r: any, decision: 'approve' | 'reject') => {
+    let note = ''; if (decision === 'reject') { note = prompt(`Reason for rejecting ${r.name} (the pharmacy will see this):`) ?? ''; if (!note.trim()) return; }
+    else if (!confirm(`Approve ${r.name}? Check the prescription flag first (use Edit). It becomes visible to every customer and pharmacy.`)) return;
+    try { await api(`/admin/catalogue/${r.id}/review`, { method: 'POST', body: JSON.stringify({ decision, note }) }); setMsg(decision === 'approve' ? 'Medicine approved.' : 'Medicine rejected.'); load(); } catch (x: any) { setErr(x.message); }
+  };
+  // The photo is shrunk in the browser first (longest side 700 px, JPEG) so it stays under the 200 KB limit.
+  const photo = async (r: any, f?: File) => {
+    if (!f) return; setErr(''); setMsg('');
+    try {
+      const bmp = await createImageBitmap(f); const k = Math.min(1, 700 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      const ctx = cv.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      let blob: Blob | null = null; for (const q of [0.85, 0.7, 0.55, 0.4]) { blob = await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/jpeg', q)); if (blob && blob.size <= 190 * 1024) break; }
+      if (!blob || blob.size > 190 * 1024) throw new Error('This photo is too detailed to shrink. Try a simpler one.');
+      const fd = new FormData(); fd.append('file', blob, 'photo.jpg');
+      const res = await fetch(`/api/admin/catalogue/${r.id}/photo`, { method: 'POST', body: fd, credentials: 'include' });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.message || 'Upload failed'); }
+      setMsg(`Photo saved for ${r.name}. It shows to customers now.`); load();
+    } catch (x: any) { setErr(x.message || 'Could not read that photo. Use a JPG, PNG or WebP file.'); }
+  };
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const flag = (k: 'requiresPrescription' | 'isRestricted' | 'requiresColdChain') => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.checked, ...(k === 'isRestricted' && e.target.checked ? { requiresPrescription: true } : {}) });
   if (!user) return <div className="skeleton h-40" />;
@@ -42,9 +62,9 @@ export default function AdminCatalogue() {
       <section><div className="mb-2 flex flex-wrap items-center gap-3"><label className="sr-only" htmlFor="cq">Search catalogue</label><input id="cq" className="input !w-64" placeholder="Search name or generic" value={q} onChange={(e) => setQ(e.target.value)} /><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} /> Show withdrawn</label></div>
         {rows === null ? <div className="skeleton h-24" /> : rows.length === 0 ? <p className="card p-4 text-sm text-muted">No medicines match.</p> : (
           <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-line text-xs text-muted"><tr><th className="p-2">Medicine</th><th>Category</th><th>Flags</th><th>Pharmacies</th><th /></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.id} className={`border-b border-line last:border-0 ${r.isActive ? '' : 'opacity-60'}`}><td className="p-2"><b>{r.name}</b>{r.isDemo && ' · demo'}<br /><span className="text-xs text-muted">{[r.brand, r.strength, r.packSize].filter(Boolean).join(' · ')}</span></td><td>{r.categoryName}</td>
-              <td className="text-xs">{[r.requiresPrescription && 'Rx', r.isRestricted && 'Restricted', r.requiresColdChain && 'Cold chain', !r.isActive && 'Withdrawn'].filter(Boolean).join(', ') || '—'}</td><td>{r.pharmacyCount}</td>
-              <td className="space-x-3 p-2 text-right"><button className="font-semibold text-brand hover:underline" onClick={() => edit(r)}>Edit</button><button className={`font-semibold hover:underline ${r.isActive ? 'text-danger' : 'text-brand'}`} onClick={() => toggle(r)}>{r.isActive ? 'Withdraw' : 'Restore'}</button></td></tr>)}</tbody></table></div>)}</section>
+            <tbody>{rows.map((r) => <tr key={r.id} className={`border-b border-line last:border-0 ${r.isActive ? '' : 'opacity-60'}`}><td className="p-2"><b>{r.name}</b>{r.isDemo && ' · demo'}{r.addedBy && <span className="ml-1 text-xs text-muted">· added by {r.addedBy}</span>}<br /><span className="text-xs text-muted">{[r.brand, r.strength, r.packSize].filter(Boolean).join(' · ')}</span></td><td>{r.categoryName}</td>
+              <td className="text-xs">{[r.requiresPrescription && 'Rx', r.isRestricted && 'Restricted', r.requiresColdChain && 'Cold chain', r.listingStatus === 'pending' ? 'Awaiting approval' : r.listingStatus === 'rejected' ? 'Rejected' : !r.isActive && 'Withdrawn'].filter(Boolean).join(', ') || '—'}</td><td>{r.pharmacyCount}</td>
+              <td className="space-x-3 p-2 text-right"><button className="font-semibold text-brand hover:underline" onClick={() => edit(r)}>Edit</button>{r.listingStatus === 'pending' ? <><button className="font-semibold text-brand hover:underline" onClick={() => review(r, 'approve')}>Approve</button><button className="font-semibold text-danger hover:underline" onClick={() => review(r, 'reject')}>Reject</button></> : r.listingStatus === 'rejected' ? null : <button className={`font-semibold hover:underline ${r.isActive ? 'text-danger' : 'text-brand'}`} onClick={() => toggle(r)}>{r.isActive ? 'Withdraw' : 'Restore'}</button>}<label className="cursor-pointer font-semibold text-brand hover:underline">{r.hasPhoto ? 'Change photo' : 'Add photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { photo(r, e.target.files?.[0]); e.target.value = ''; }} /></label></td></tr>)}</tbody></table></div>)}</section>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { UploadedFileInfo } from '../common/storage';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
-import { AcceptingDto, AddInventoryDto, AdjustStockDto, CsvImportDto, HoursDto, RadiusDto, RegisterPharmacyDto, UpdateInventoryDto } from './dto';
+import { AcceptingDto, AddInventoryDto, AdjustStockDto, CsvImportDto, HoursDto, RadiusDto, RegisterPharmacyDto, SubmitMedicineDto, UpdateInventoryDto } from './dto';
 import { PartnerService } from './partner.service';
 
 type U = { id: string };
@@ -27,6 +27,8 @@ export class PartnerController {
   @Get('inventory') async inventory(@CurrentUser() u: U, @Query('q') q?: string) {
     const m = await this.svc.membership(u.id); return this.svc.inventory(m.pharmacyId, q);
   }
+  @Post('medicines') @Throttle({ default: { limit: 20, ttl: 3600_000 } }) submitMedicine(@CurrentUser() u: U, @Body() d: SubmitMedicineDto) { return this.svc.submitMedicine(u.id, d); }
+  @Get('medicines') mySubmissions(@CurrentUser() u: U) { return this.svc.mySubmissions(u.id); }
   @Post('inventory') add(@CurrentUser() u: U, @Body() d: AddInventoryDto) { return this.svc.addItem(u.id, d); }
   @Patch('inventory/:id') update(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: UpdateInventoryDto) { return this.svc.updateItem(u.id, id, d); }
   @Post('inventory/:id/adjust') adjust(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: AdjustStockDto) { return this.svc.adjust(u.id, id, d); }

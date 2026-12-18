@@ -6,7 +6,7 @@ import { DbService } from '../db/db.service';
 import { encrypt } from '../common/crypto';
 import { sniffMime, StorageService, UploadedFileInfo } from '../common/storage';
 import { DAYS, SpecialDay, istDay } from '../common/eligibility';
-import { AddInventoryDto, AdjustStockDto, HoursDto, RegisterPharmacyDto, UpdateInventoryDto } from './dto';
+import { AddInventoryDto, AdjustStockDto, HoursDto, RegisterPharmacyDto, SubmitMedicineDto, UpdateInventoryDto } from './dto';
 
 export type StaffRole = 'owner' | 'pharmacist' | 'staff';
 export interface Membership { pharmacyId: string; staffRole: StaffRole; status: string }
@@ -139,7 +139,8 @@ export class PartnerService {
   inventory(pharmacyId: string, q = '') {
     return this.db.query(
       `SELECT i.id, m.id AS "medicineId", m.name, m.strength, m.pack_size AS "packSize", m.requires_prescription AS "requiresPrescription",
-              i.mrp_paise AS "mrpPaise", i.selling_price_paise AS "sellingPricePaise", i.quantity, i.reserved_quantity AS "reserved", i.is_available AS "isAvailable"
+              i.mrp_paise AS "mrpPaise", i.selling_price_paise AS "sellingPricePaise", i.quantity, i.reserved_quantity AS "reserved", i.is_available AS "isAvailable",
+              (m.added_by_pharmacy_id = i.pharmacy_id) AS "canPhoto"
          FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id
         WHERE i.pharmacy_id=$1 AND ($2='' OR m.name ILIKE '%'||$2||'%') ORDER BY m.name LIMIT 200`, [pharmacyId, q.trim().slice(0, 60)]);
   }
@@ -166,6 +167,28 @@ export class PartnerService {
     const id = inv.rows[0].id;
     await this.setStock(c, id, d.quantity, 'Inventory entry', actor);
     return id as string;
+  }
+
+  /** A pharmacy proposes a medicine that is missing. Hidden and prescription-only until an admin reviews it. */
+  async submitMedicine(userId: string, d: SubmitMedicineDto) {
+    const m = await this.membership(userId, ['owner', 'pharmacist']);
+    const cat = await this.db.one<any>(`SELECT id FROM medicine_categories WHERE slug=$1`, [d.categorySlug]);
+    if (!cat) throw new BadRequestException('Choose a category');
+    const t = (v?: string) => (v?.trim() ? v.trim() : null);
+    try {
+      const r = await this.db.one<any>(
+        `INSERT INTO medicines (category_id, name, brand, generic_name, manufacturer, composition, strength, pack_size, requires_prescription, is_restricted, is_active, added_by_pharmacy_id, listing_status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,false,false,$9,'pending') RETURNING id`,
+        [cat.id, d.name.trim(), t(d.brand), t(d.genericName), t(d.manufacturer), t(d.composition), t(d.strength), d.packSize.trim(), m.pharmacyId]);
+      await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'medicine.submit','medicine',$2)`, [userId, r.id]);
+      return { id: r.id, status: 'pending' };
+    } catch (e: any) { if (e.code === '23505') throw new ConflictException('A medicine with the same name, brand, strength and pack size is already in the catalogue or waiting for approval. Search for it and add it to your products.'); throw e; }
+  }
+
+  async mySubmissions(userId: string) {
+    const m = await this.membership(userId);
+    return this.db.query(`SELECT id, name, brand, strength, pack_size AS "packSize", listing_status AS "status", listing_note AS "note", created_at AS "createdAt"
+      FROM medicines WHERE added_by_pharmacy_id=$1 ORDER BY created_at DESC LIMIT 100`, [m.pharmacyId]);
   }
 
   async addItem(userId: string, d: AddInventoryDto) {
