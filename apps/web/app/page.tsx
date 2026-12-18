@@ -3,7 +3,7 @@ import HomePage from '@/components/HomePage';
 import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
-  title: { absolute: 'TryMed (trymed.in) — Order medicines from pharmacies near you' },
+  title: { absolute: 'TryMed' },
   description: 'TryMed is an online pharmacy marketplace in India. Search medicines, choose a licensed pharmacy near you and get them delivered now or at a time you choose.',
   alternates: { canonical: '/' },
   openGraph: {
