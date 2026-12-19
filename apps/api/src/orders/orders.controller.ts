@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { IsIn, IsInt } from 'class-validator';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
-import { CancelDto, CheckoutDto, OrderActionDto } from './dto';
+import { CancelDto, CheckoutDto, OrderActionDto, RatingDto } from './dto';
 import { OrdersService } from './orders.service';
 
 class RefillDto { @IsInt() @IsIn([7, 14, 30, 45, 60, 90]) days: number; }
@@ -18,6 +18,9 @@ export class OrdersController {
   @Post('orders/preview') preview(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.preview(u.id, d); }
   @Post('orders') @Throttle({ default: { limit: 20, ttl: 3600_000 } }) checkout(@CurrentUser() u: U, @Body() d: CheckoutDto) { return this.svc.checkout(u.id, d); }
   @Get('orders') list(@CurrentUser() u: U) { return this.svc.list(u.id); }
+  @Get('orders/rating-prompt') ratingPrompt(@CurrentUser() u: U) { return this.svc.ratingPrompt(u.id); }
+  @Post('orders/:id/rating') @HttpCode(200) @Throttle({ default: { limit: 30, ttl: 3600_000 } }) rate(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: RatingDto) { return this.svc.rate(u.id, id, d); }
+  @Post('orders/:id/rating/skip') @HttpCode(200) skipRating(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.rate(u.id, id, {}, true); }
   @Get('orders/:id') detail(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.detail(u.id, id); }
   @Post('orders/:id/refill') @HttpCode(200) setRefill(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string, @Body() d: RefillDto) { return this.svc.setRefill(u.id, id, d.days); }
   @Delete('orders/:id/refill') @HttpCode(200) clearRefill(@CurrentUser() u: U, @Param('id', new ParseUUIDPipe()) id: string) { return this.svc.clearRefill(u.id, id); }

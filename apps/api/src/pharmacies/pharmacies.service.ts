@@ -36,6 +36,9 @@ export class PharmaciesService {
     // Open pharmacies are ranked by how soon the order would reach the customer (road time when Google is set up, otherwise straight-line).
     const openRows = rows.filter((r) => isOpenWithHours(hoursToday(r.opens_at, r.closes_at, r.weekly_hours, r.special_days))).slice(0, 8);
     const legs = await this.routing.legs({ lat, lng }, openRows.map((r) => ({ id: r.id, lat: Number(r.plat), lng: Number(r.plng), distanceM: r.distance_m })));
+    // Real customer ratings only. An average is shown once a pharmacy has at least 3, so one review does not decide it.
+    const rated = new Map<string, { avg: number; count: number }>();
+    if (rows.length) for (const x of await this.db.query<any>(`SELECT pharmacy_id, round(avg(pharmacy_stars)::numeric,1)::float AS avg, count(*)::int AS count FROM order_ratings WHERE pharmacy_stars IS NOT NULL AND pharmacy_id = ANY($1::uuid[]) GROUP BY pharmacy_id HAVING count(*) >= 3`, [rows.map((r) => r.id)])) rated.set(x.pharmacy_id, x);
     const pharmacies = rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -51,7 +54,8 @@ export class PharmaciesService {
       estimatedDeliveryMinutes: etaMinutes(legs.get(r.id)?.seconds ?? estimateSeconds(r.distance_m), r.avg_prep_minutes, r.open_order_count) + extra,
       etaSource: legs.get(r.id)?.source ?? 'estimate',
       isDemo: r.is_demo,
-      rating: null, // no genuine ratings exist yet; never fabricated
+      rating: rated.get(r.id)?.avg ?? null, // only real customer ratings, shown from 3 ratings up; never fabricated
+      ratingCount: rated.get(r.id)?.count ?? 0,
     }));
 
     pharmacies.sort((a, b) => Number(b.openNow) - Number(a.openNow) || (a.openNow ? a.estimatedDeliveryMinutes - b.estimatedDeliveryMinutes : a.distanceMeters - b.distanceMeters));

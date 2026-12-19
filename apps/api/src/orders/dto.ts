@@ -25,3 +25,10 @@ export class OrderActionDto {
   @IsIn(['accept', 'reject', 'packing', 'ready']) action: string;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
+
+export class RatingDto {
+  @IsOptional() @IsInt() @Min(1) @Max(5) pharmacyStars?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(5) deliveryStars?: number;
+  @IsOptional() @IsString() @MaxLength(300) pharmacyComment?: string;
+  @IsOptional() @IsString() @MaxLength(300) deliveryComment?: string;
+}

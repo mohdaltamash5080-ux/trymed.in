@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Clock, ShieldCheck, Store, UserCheck } from 'lucide-react';
+import { Clock, ShieldCheck, Star, Store, UserCheck } from 'lucide-react';
 import { Pharmacy } from '@/lib/api';
 import { distance } from '@/lib/format';
 
@@ -23,7 +23,7 @@ export function PharmacyCard({ p }: { p: Pharmacy }) {
         <div className="mt-2 flex items-center justify-between">
           <span className="flex items-center gap-1 text-[11px] text-muted">
             {p.isDemo ? 'Demonstration store · not a real business' : <><ShieldCheck size={12} className="text-brand" />Verified</>}
-            {p.rating === null && !p.isDemo ? ' · No ratings yet' : ''}
+            {p.rating !== null ? <> · <Star size={11} className="fill-accent text-accent" aria-hidden /><b className="text-charcoal">{p.rating.toFixed(1)}</b> ({p.ratingCount} ratings)</> : !p.isDemo ? ' · Not enough ratings yet' : ''}
           </span>
           <Link href={`/search?pharmacy=${p.id}`} className="btn-outline !h-8 !px-3 text-xs">View Store</Link>
         </div>

@@ -288,6 +288,34 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The customer asks to be reminded to order again. The interval is their own choice; we never guess how long a medicine lasts. */
+  /** The most recent delivered order (last 7 days) the customer has not rated or skipped, for the pop-up. */
+  async ratingPrompt(userId: string) {
+    const r = await this.db.one<any>(
+      `SELECT o.id, o.order_number AS "orderNumber", p.name AS "pharmacyName",
+              (SELECT split_part(dp.full_name,' ',1) FROM delivery_assignments a JOIN delivery_partners dp ON dp.id=a.partner_id WHERE a.order_id=o.id AND a.status='delivered') AS "partnerName"
+         FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id
+        WHERE o.user_id=$1 AND o.status='delivered' AND o.created_at > now() - interval '7 days'
+          AND NOT EXISTS (SELECT 1 FROM order_ratings r WHERE r.order_id=o.id)
+        ORDER BY o.created_at DESC LIMIT 1`, [userId]);
+    return r ?? null;
+  }
+
+  async rate(userId: string, id: string, d: { pharmacyStars?: number; deliveryStars?: number; pharmacyComment?: string; deliveryComment?: string }, skip = false) {
+    const o = await this.db.one<any>(
+      `SELECT o.status, o.pharmacy_id, (SELECT a.partner_id FROM delivery_assignments a WHERE a.order_id=o.id AND a.status='delivered') AS partner_id FROM orders o WHERE o.id=$1 AND o.user_id=$2`, [id, userId]);
+    if (!o) throw new NotFoundException();
+    if (o.status !== 'delivered') throw new BadRequestException('You can rate an order once it is delivered');
+    if (!skip && !d.pharmacyStars && !d.deliveryStars) throw new BadRequestException('Choose at least one star rating');
+    if (!skip && d.deliveryStars && !o.partner_id) throw new BadRequestException('This order has no delivery partner to rate');
+    const c = (v?: string) => (v?.trim() ? v.trim().slice(0, 300) : null);
+    const r = await this.db.one<any>(
+      `INSERT INTO order_ratings (order_id, user_id, pharmacy_id, partner_id, pharmacy_stars, delivery_stars, pharmacy_comment, delivery_comment, dismissed)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (order_id) DO NOTHING RETURNING id`,
+      [id, userId, o.pharmacy_id, o.partner_id, skip ? null : d.pharmacyStars ?? null, skip ? null : o.partner_id ? d.deliveryStars ?? null : null, skip ? null : c(d.pharmacyComment), skip ? null : c(d.deliveryComment), skip]);
+    if (!r) throw new ConflictException('You have already answered for this order');
+    return { ok: true };
+  }
+
   async setRefill(userId: string, id: string, days: number) {
     const o = await this.db.one<any>(`SELECT status FROM orders WHERE id=$1 AND user_id=$2`, [id, userId]);
     if (!o) throw new NotFoundException();
