@@ -39,9 +39,9 @@ export default function Home() {
         </div>
 
         <aside aria-label="Pharmacies near you" className="rounded-lg bg-white p-4 text-charcoal shadow-lift dark:bg-[#171D19] dark:text-[#E6EAE7]">
-          <div className="flex items-center justify-between gap-2">
+          <div>
             <h2 className="text-base font-bold">Pharmacies near you</h2>
-            <button className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => setModalOpen(true)}><MapPin size={13} />{loc ? loc.label : 'Select location'}</button>
+            <button className="mt-1 flex max-w-full items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => setModalOpen(true)} title={loc ? loc.label : undefined}><MapPin size={13} className="shrink-0" /><span className="truncate">{loc ? loc.label : 'Select location'}</span></button>
           </div>
           {!loc ? (
             <div className="mt-3 text-sm text-muted"><p>Choose where to deliver and we will show the pharmacies that can reach you.</p><button className="btn-primary mt-3" onClick={() => setModalOpen(true)}>Select location</button></div>
