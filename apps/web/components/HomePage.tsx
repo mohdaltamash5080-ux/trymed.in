@@ -27,7 +27,7 @@ export default function Home() {
     <>
       {/* Hero: the first thing a customer needs is a search and the pharmacies around them. */}
       <section className="hero-in grid gap-6 rounded-xl bg-brand px-5 py-7 text-white sm:px-8 sm:py-9 lg:grid-cols-[1.15fr_1fr] lg:gap-10">
-        <div className="flex flex-col justify-center">
+        <div className="flex min-w-0 flex-col justify-center">
           <h1 className="max-w-xl break-words text-3xl font-extrabold leading-[1.1] sm:text-[2.6rem]">Medicines from the pharmacy down your street.</h1>
           <p className="mt-3 max-w-md text-[15px] text-white/85">Search a medicine, pick a nearby pharmacy and get it delivered now or at a time you choose.</p>
           <div className="mt-5 max-w-lg"><SearchBar /></div>
@@ -38,10 +38,10 @@ export default function Home() {
           </div>
         </div>
 
-        <aside aria-label="Pharmacies near you" className="rounded-lg bg-white p-4 text-charcoal shadow-lift dark:bg-[#171D19] dark:text-[#E6EAE7]">
+        <aside aria-label="Pharmacies near you" className="min-w-0 rounded-lg bg-white p-4 text-charcoal shadow-lift dark:bg-[#171D19] dark:text-[#E6EAE7]">
           <div>
             <h2 className="text-base font-bold">Pharmacies near you</h2>
-            <button className="mt-1 flex max-w-full items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => setModalOpen(true)} title={loc ? loc.label : undefined}><MapPin size={13} className="shrink-0" /><span className="truncate">{loc ? loc.label : 'Select location'}</span></button>
+            <button className="mt-1 flex max-w-full items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => setModalOpen(true)} title={loc ? loc.label : undefined}><MapPin size={13} className="shrink-0" /><span className="truncate">{loc ? loc.label.split(',')[0].trim() : 'Select location'}</span></button>
           </div>
           {!loc ? (
             <div className="mt-3 text-sm text-muted"><p>Choose where to deliver and we will show the pharmacies that can reach you.</p><button className="btn-primary mt-3" onClick={() => setModalOpen(true)}>Select location</button></div>
