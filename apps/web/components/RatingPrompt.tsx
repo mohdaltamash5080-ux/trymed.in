@@ -33,7 +33,8 @@ export function RatingPrompt() {
 
   const check = useCallback(() => {
     if (!customer || blocked || p || done) return;
-    api<Prompt | null>('/orders/rating-prompt').then((r) => { if (r && sessionStorage.getItem('trymed-rate-later') !== r.id) setP(r); }).catch(() => {});
+    // An empty answer arrives as {}, so only accept a real order (it must have an id and number)
+    api<Prompt | null>('/orders/rating-prompt').then((r) => { if (r && r.id && r.orderNumber && r.pharmacyName && sessionStorage.getItem('trymed-rate-later') !== r.id) setP(r); }).catch(() => {});
   }, [customer, blocked, p, done]);
   useEffect(() => { const t = setTimeout(check, 1500); const f = () => { if (document.visibilityState === 'visible') check(); }; document.addEventListener('visibilitychange', f); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', f); }; }, [check, path]);
   useEffect(() => { if (p) ref.current?.focus(); }, [p]);
