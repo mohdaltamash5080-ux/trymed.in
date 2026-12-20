@@ -20,7 +20,7 @@ const tenDigits = (v: string) => v.replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10
 export default function Login() {
   const router = useRouter();
   const { refresh, user: current, logout } = useAuth(); const { mode: theme, setMode: setTheme } = useTheme();
-  const [view, setView] = useState<View>('start');
+  const [view, setView] = useState<View>('password');
   const [otpOk, setOtpOk] = useState(true); const [eotpOk, setEotpOk] = useState(true); const [payOnline, setPayOnline] = useState(false);
   useEffect(() => { api<{ otpAvailable: boolean; emailOtpAvailable?: boolean; onlinePayments?: boolean }>('/auth/config').then((c) => { setOtpOk(!!c.otpAvailable); setEotpOk(!!c.emailOtpAvailable); setPayOnline(!!c.onlinePayments); }).catch(() => {}); }, []);
 
@@ -71,7 +71,7 @@ export default function Login() {
   }); };
   const forgot = (e: React.FormEvent) => { e.preventDefault(); run(async () => { const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email: who.trim() }) }); setInfo(r.message); }); };
 
-  const heading = view === 'finish' ? 'Finish your account' : view === 'code' ? 'Enter the code' : view === 'password' ? 'Login with password' : view === 'forgot' ? 'Reset password' : 'Login or sign up';
+  const heading = view === 'finish' ? 'Finish your account' : view === 'code' ? 'Enter the code' : view === 'password' ? 'Login with password' : view === 'forgot' ? 'Reset password' : 'Sign up or login with a code';
   const sub = view === 'finish' ? 'Your mobile number is verified. Add a name and choose a password.' : view === 'code' ? (byMobile ? `We sent a 6-digit code to +91 ${tenDigits(who)}.` : `We sent a code to ${who.trim()}.`) : view === 'password' ? 'Use the mobile number or email and the password you chose.' : view === 'forgot' ? 'We will email you a reset link.' : 'Enter your mobile number or email. New here? We will set up your account after you confirm the code.';
 
   return (
@@ -125,6 +125,10 @@ export default function Login() {
               <button type="button" className="text-muted hover:underline" onClick={() => { setError(''); setView('forgot'); }}>Forgot password?</button>
             </div>
           </form>
+        )}
+
+        {view === 'password' && (
+          <p className="mt-5 text-sm text-muted">New to TryMed? <button type="button" className="font-semibold text-charcoal underline" onClick={() => { setError(''); setPassword(''); setWho(''); setView('start'); }}>Create an account</button></p>
         )}
 
         {view === 'forgot' && (
