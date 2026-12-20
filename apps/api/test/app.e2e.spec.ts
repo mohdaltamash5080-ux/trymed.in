@@ -36,8 +36,12 @@ describe('API (requires seeded PostgreSQL)', () => {
     expect(r.body.pharmacies.length).toBeGreaterThan(0);
     const names = r.body.pharmacies.map((p: any) => p.name);
     expect(names).not.toContain('Demo Pharmacy - Pending Application');
-    const d = r.body.pharmacies.map((p: any) => p.distanceMeters);
-    expect([...d].sort((a, b) => a - b)).toEqual(d);
+    // Open pharmacies come first, ranked by delivery time; closed ones follow, nearest first.
+    const open = r.body.pharmacies.filter((p: any) => p.openNow), closed = r.body.pharmacies.filter((p: any) => !p.openNow);
+    expect(r.body.pharmacies.slice(0, open.length)).toEqual(open);
+    const eta = open.map((p: any) => p.estimatedDeliveryMinutes), dist = closed.map((p: any) => p.distanceMeters);
+    expect([...eta].sort((x, y) => x - y)).toEqual(eta);
+    expect([...dist].sort((x, y) => x - y)).toEqual(dist);
     expect(r.body.pharmacies[0].rating).toBeNull();
   });
 

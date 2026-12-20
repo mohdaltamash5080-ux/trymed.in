@@ -1,4 +1,5 @@
 'use client';
+import { LoadError } from '@/components/LoadError';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -40,7 +41,7 @@ function Detail() {
   const setRefill = async () => { setRBusy(true); setError(''); try { await api(`/orders/${id}/refill`, { method: 'POST', body: JSON.stringify({ days: Number(days) }) }); await load(); } catch (e: any) { setError(e.message); } finally { setRBusy(false); } };
   const clearRefill = async () => { setRBusy(true); try { await api(`/orders/${id}/refill`, { method: 'DELETE' }); await load(); } catch (e: any) { setError(e.message); } finally { setRBusy(false); } };
   if (!user) return <div className="skeleton h-40" />;
-  if (error && !o) return <p role="alert" className="card p-5 text-danger">{error}</p>;
+  if (error && !o) return <LoadError message={error} what="order" backHref="/orders" backLabel="My orders" />;
   if (!o) return <div className="skeleton h-60" />;
   const cancelled = o.status === 'cancelled'; const refunding = ['refund_initiated', 'refunded'].includes(o.status); const failed = o.status === 'delivery_failed';
   const invoiceReady = ['pharmacy_confirmed', 'packing', 'ready_for_pickup', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status);

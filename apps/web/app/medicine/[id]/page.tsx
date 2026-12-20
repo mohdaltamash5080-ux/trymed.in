@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { LoadError } from '@/components/LoadError';
 import Link from 'next/link';
 import { AlertTriangle, FileText } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -35,7 +36,7 @@ export default function MedicinePage() {
     }).catch((e) => setError(e.message));
   }, [id, loc]);
 
-  if (error) return <p role="alert" className="card p-5 text-danger">{error}</p>;
+  if (error) return <LoadError message={error} what="medicine" backHref="/search" backLabel="Search medicines" />;
   if (!d) return <div className="grid gap-4 md:grid-cols-2"><div className="skeleton h-72" /><div className="skeleton h-72" /></div>;
   const Icon = categoryIcon();
   const rows: [string, string | undefined][] = [['Manufacturer', d.manufacturer], ['Composition', d.composition], ['Strength', d.strength !== '-' ? d.strength : undefined], ['Pack size', d.packSize], ['Category', d.categoryName], ['Storage', d.storage]];

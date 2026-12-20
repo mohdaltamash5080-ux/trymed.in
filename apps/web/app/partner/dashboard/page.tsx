@@ -78,7 +78,7 @@ export default function Dashboard() {
       <div className="flex flex-wrap gap-2 md:hidden">
         <Link href="/partner/inventory" className="btn-primary"><Package size={16} /> Inventory</Link>
         {approved && <Link href="/partner/store" className="btn-outline">Timings and delivery area</Link>}
-        {approved && <><Link href="/partner/orders" className="btn-outline">Orders</Link><Link href="/partner/prescriptions" className="btn-outline">Prescriptions</Link><Link href="/partner/callbacks" className="btn-outline">Callback requests</Link><Link href="/partner/settlements" className="btn-outline">Settlements</Link></>}
+        {approved && <><Link href="/partner/orders" className="btn-outline">Orders</Link>{user?.role === 'pharmacist' && <><Link href="/partner/prescriptions" className="btn-outline">Prescriptions</Link><Link href="/partner/callbacks" className="btn-outline">Callback requests</Link></>}<Link href="/partner/settlements" className="btn-outline">Settlements</Link></>}
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>

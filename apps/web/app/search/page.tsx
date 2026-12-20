@@ -13,6 +13,7 @@ function Results() {
   const q = sp.get('q') ?? '', category = sp.get('category') ?? '', rx = sp.get('rx') ?? '', pharmacy = sp.get('pharmacy') ?? '';
   const [min, setMin] = useState(sp.get('minPrice') ?? ''), [max, setMax] = useState(sp.get('maxPrice') ?? '');
   const [cats, setCats] = useState<Category[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [items, setItems] = useState<Medicine[] | null>(null);
   const [error, setError] = useState('');
 
@@ -38,7 +39,12 @@ function Results() {
 
   return (
     <div className="grid gap-5 md:grid-cols-[220px_1fr]">
-      <aside className="card h-fit space-y-4 p-4" aria-label="Filters">
+      <div className="md:hidden">
+        <button type="button" className="btn-outline w-full" aria-expanded={filtersOpen} aria-controls="search-filters" onClick={() => setFiltersOpen((o) => !o)}>
+          Filters{[category, rx, min, max, pharmacy].filter(Boolean).length ? ` (${[category, rx, min, max, pharmacy].filter(Boolean).length})` : ''}
+        </button>
+      </div>
+      <aside id="search-filters" className={`card h-fit space-y-4 p-4 md:block ${filtersOpen ? 'block' : 'hidden'}`} aria-label="Filters">
         <div>
           <label htmlFor="f-cat" className="text-xs font-semibold uppercase tracking-wide text-muted">Category</label>
           <select id="f-cat" className="input mt-1" value={category} onChange={(e) => set('category', e.target.value)}>

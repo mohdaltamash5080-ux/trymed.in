@@ -65,7 +65,7 @@ export default function Login() {
     <div className="fixed inset-0 z-[45] grid overflow-y-auto bg-white lg:grid-cols-2">
       <div className="flex min-h-full flex-col px-6 py-5 sm:px-10">
         <div className="flex items-center justify-between gap-4">
-          <Link href="/" aria-label="TRYMED home"><Logo /></Link>
+          <Logo />
           <p className="text-sm text-muted">
             {mode === 'register' ? 'Already have an account? ' : 'New to TRYMED? '}
             <button type="button" className="font-semibold text-charcoal underline" onClick={() => { setTab('email'); setMode(mode === 'register' ? 'login' : 'register'); setError(''); setInfo(''); }}>{mode === 'register' ? 'Login' : 'Create account'}</button>

@@ -1,7 +1,22 @@
-import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength, registerDecorator, ValidationOptions } from 'class-validator';
 
 export const THEMES = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
+
+const COMMON_PASSWORDS = new Set(['password', 'password1', 'password12', 'password123', 'passw0rd', 'qwerty123', 'qwertyuiop', 'qwerty12345', 'iloveyou', 'iloveyou1', 'welcome1', 'welcome123', 'admin123', 'letmein123', 'abc12345', 'abcd1234', '11111111', '12345678', '123456789', '1234567890', '987654321', '00000000', 'trymed123', 'trymed@123', 'india123', 'india@123', 'pass1234', 'test1234', 'changeme']);
+/** Rejects passwords that are easy to guess: too common, one repeated character, or letters only / digits only. */
+export function weakPasswordReason(pw: string): string | null {
+  if (COMMON_PASSWORDS.has(pw.toLowerCase())) return 'That password is too common. Choose a less guessable one';
+  if (/^(.)\1+$/.test(pw)) return 'Password cannot be one repeated character';
+  if (!/[A-Za-z]/.test(pw) || !/[^A-Za-z]/.test(pw)) return 'Password must include a letter and a number or symbol';
+  return null;
+}
+export function IsStrongPassword(options?: ValidationOptions) {
+  return (object: object, propertyName: string) => registerDecorator({
+    name: 'isStrongPassword', target: object.constructor, propertyName, options: { message: 'Choose a stronger password', ...options },
+    validator: { validate: (v: unknown) => typeof v === 'string' && weakPasswordReason(v) === null, defaultMessage: (a) => weakPasswordReason(String(a?.value ?? '')) ?? 'Choose a stronger password' },
+  });
+}
 const MOBILE = /^(\+91|91|0)?[6-9][0-9]{9}$/;
 
 export class OtpRequestDto {
@@ -23,7 +38,7 @@ export class OtpVerifyDto extends OtpRequestDto {
 export class RegisterDto {
   @IsString() @MinLength(1) @MaxLength(120) fullName: string;
   @IsEmail() email: string;
-  @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) password: string;
+  @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) @IsStrongPassword() password: string;
   @IsOptional() @IsIn(THEMES as unknown as string[]) themePreference?: Theme;
 }
 
@@ -44,7 +59,7 @@ export class ForgotDto { @IsEmail() email: string; }
 
 export class ResetDto {
   @IsString() @MinLength(20) @MaxLength(200) token: string;
-  @IsString() @MinLength(8) @MaxLength(128) password: string;
+  @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) @IsStrongPassword() password: string;
 }
 
 export function normaliseMobile(raw: string): string {

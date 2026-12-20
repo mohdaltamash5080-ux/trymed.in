@@ -9,12 +9,12 @@ import { api } from '@/lib/api';
 import { PHARMACY_ROLES } from '@/lib/roleHome';
 import { InstallApp } from '@/components/InstallApp';
 
-const NAV = [
+const NAV: { href: string; label: string; icon: any; approvedOnly: boolean; pharmacistOnly?: boolean }[] = [
   { href: '/partner/dashboard', label: 'Dashboard', icon: LayoutDashboard, approvedOnly: false },
   { href: '/partner/inventory', label: 'Inventory', icon: Package, approvedOnly: false },
   { href: '/partner/orders', label: 'Orders', icon: ClipboardList, approvedOnly: true },
-  { href: '/partner/prescriptions', label: 'Prescriptions', icon: FileText, approvedOnly: true },
-  { href: '/partner/callbacks', label: 'Callback requests', icon: PhoneCall, approvedOnly: true },
+  { href: '/partner/prescriptions', label: 'Prescriptions', icon: FileText, approvedOnly: true, pharmacistOnly: true },
+  { href: '/partner/callbacks', label: 'Callback requests', icon: PhoneCall, approvedOnly: true, pharmacistOnly: true },
   { href: '/partner/store', label: 'Timings and delivery area', icon: Store, approvedOnly: true },
   { href: '/partner/settlements', label: 'Settlements', icon: Wallet, approvedOnly: true },
 ];
@@ -34,7 +34,7 @@ function PartnerShell({ children }: { children: ReactNode }) {
     api<any>('/partner/me').then((m) => setPharmacy({ name: m.pharmacy?.name ?? '', approved: m.pharmacy?.status === 'approved' })).catch(() => setPharmacy(null));
   }, [staff, plain]);
   if (!staff || plain) return <>{children}</>;
-  const items = NAV.filter((n) => !n.approvedOnly || pharmacy?.approved);
+  const items = NAV.filter((n) => (!n.approvedOnly || pharmacy?.approved) && (!n.pharmacistOnly || user?.role === 'pharmacist'));
   return (
     <div className="md:flex md:items-start md:gap-6">
       <nav aria-label="Pharmacy sections" className="mb-4 flex gap-1 overflow-x-auto md:sticky md:top-20 md:mb-0 md:w-56 md:shrink-0 md:flex-col md:overflow-visible">

@@ -19,7 +19,7 @@ export function LogoMark({ size = 32, onDark = false }: { size?: number; onDark?
 
 export function Logo({ onDark = false }: { onDark?: boolean }) {
   return (
-    <Link href="/" aria-label="trymed home" className="flex items-center gap-2">
+    <Link href="/" aria-label="TryMed home" className="flex items-center gap-2">
       <LogoMark size={32} onDark={onDark} />
       <span className={`text-[24px] font-extrabold leading-none tracking-tight ${onDark ? 'text-white' : 'text-brand'}`}>trymed</span>
     </Link>

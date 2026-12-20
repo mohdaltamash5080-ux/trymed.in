@@ -29,7 +29,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-7xl px-4 py-4 text-xs text-white/60">
-          Demonstration build. Pharmacies, prices and stock shown are fictional test data and not real businesses. Prescription-only medicines are supplied only against a valid prescription verified by a registered pharmacist.
+          Medicines are supplied by licensed partner pharmacies. Prescription-only medicines are supplied only against a valid prescription verified by a registered pharmacist.
         </p>
       </div>
     </footer>

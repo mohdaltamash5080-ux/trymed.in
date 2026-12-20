@@ -10,12 +10,12 @@ type Form = typeof EMPTY;
 export default function AdminCatalogue() {
   const { user } = useRequireAuth(); const [q, setQ] = useState(''); const [inactive, setInactive] = useState(false);
   const [rows, setRows] = useState<any[] | null>(null); const [cats, setCats] = useState<any[]>([]); const [f, setF] = useState<Form>(EMPTY); const [editId, setEditId] = useState<string | null>(null);
-  const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
+  const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [formOpen, setFormOpen] = useState(false);
   const load = useCallback(() => api<any[]>(`/admin/catalogue?q=${encodeURIComponent(q)}${inactive ? '&inactive=true' : ''}`).then(setRows).catch((e) => setErr(e instanceof ApiError && e.status === 403 ? 'Your admin role cannot manage the catalogue.' : e.message)), [q, inactive]);
   useEffect(() => { if (user) { api<any[]>('/admin/catalogue/categories').then((c) => { setCats(c); setF((x) => (x.categorySlug ? x : { ...x, categorySlug: c[0]?.slug ?? '' })); }).catch(() => {}); } }, [user]);
   useEffect(() => { if (user) { const t = setTimeout(load, 200); return () => clearTimeout(t); } }, [user, load]);
 
-  const edit = (r: any) => { setEditId(r.id); setMsg(''); setErr(''); setF({ name: r.name, brand: r.brand ?? '', genericName: r.genericName ?? '', manufacturer: r.manufacturer ?? '', composition: r.composition ?? '', strength: r.strength ?? '', packSize: r.packSize ?? '', storage: r.storage ?? '', categorySlug: r.categorySlug, requiresPrescription: r.requiresPrescription, isRestricted: r.isRestricted, requiresColdChain: r.requiresColdChain }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const edit = (r: any) => { setFormOpen(true); setEditId(r.id); setMsg(''); setErr(''); setF({ name: r.name, brand: r.brand ?? '', genericName: r.genericName ?? '', manufacturer: r.manufacturer ?? '', composition: r.composition ?? '', strength: r.strength ?? '', packSize: r.packSize ?? '', storage: r.storage ?? '', categorySlug: r.categorySlug, requiresPrescription: r.requiresPrescription, isRestricted: r.isRestricted, requiresColdChain: r.requiresColdChain }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const reset = () => { setEditId(null); setF({ ...EMPTY, categorySlug: cats[0]?.slug ?? '' }); };
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setMsg('');
@@ -48,7 +48,8 @@ export default function AdminCatalogue() {
   const T = (k: keyof Form, label: string, req?: boolean) => <label key={k} className="block text-sm">{label}<input className="input mt-1" required={req} value={f[k] as string} onChange={set(k)} /></label>;
   return (
     <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-lg font-bold">Medicine catalogue</h1><Link href="/admin/catalogue/bulk" className="btn-outline">Change many at once</Link></div>
-      <form onSubmit={save} className="card grid gap-3 p-4 md:grid-cols-3" aria-label={editId ? 'Edit medicine' : 'Add medicine'}>
+      <button type="button" className="btn-outline w-full md:hidden" aria-expanded={formOpen} onClick={() => setFormOpen((o) => !o)}>{formOpen ? 'Hide the form' : editId ? 'Edit medicine' : 'Add a medicine'}</button>
+      <form onSubmit={save} className={`card gap-3 p-4 md:grid md:grid-cols-3 ${formOpen ? 'grid' : 'hidden'}`} aria-label={editId ? 'Edit medicine' : 'Add medicine'}>
         <h2 className="font-bold md:col-span-3">{editId ? 'Edit medicine' : 'Add a medicine'}</h2>
         {T('name', 'Name', true)}{T('brand', 'Brand')}{T('genericName', 'Generic name')}{T('manufacturer', 'Manufacturer')}{T('composition', 'Composition')}{T('strength', 'Strength')}{T('packSize', 'Pack size')}{T('storage', 'Storage')}
         <label className="block text-sm">Category<select className="input mt-1" value={f.categorySlug} onChange={set('categorySlug')}>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>

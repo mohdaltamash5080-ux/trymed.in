@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ReactNode } from 'react';
@@ -11,9 +12,8 @@ const L = ({ href, children }: { href: string; children: ReactNode }) => <Link c
 const H = ({ children }: { children: ReactNode }) => <h2 className="mt-5 font-bold">{children}</h2>;
 
 const pages: Record<string, Page> = {
-  about: { title: 'About TRYMED', body: <><p>TRYMED connects customers with licensed pharmacies in their own neighbourhood, so medicines reach you in minutes, not days. You choose a nearby pharmacy, the pharmacy fills the order, and a local delivery partner brings it to you.</p>
-    <p className="mt-2">Prescription-only medicines are sold only against a valid prescription checked by a registered pharmacist at the pharmacy. TRYMED does not give medical advice.</p>
-    <p className="mt-2"><b>Demonstration build:</b> the pharmacies, products and prices you see are fictional test data.</p></> },
+  about: { title: 'About us', body: <><p>TRYMED connects customers with licensed pharmacies in their own neighbourhood, so medicines reach you in minutes, not days. You choose a nearby pharmacy, the pharmacy fills the order, and a local delivery partner brings it to you.</p>
+    <p className="mt-2">Prescription-only medicines are sold only against a valid prescription checked by a registered pharmacist at the pharmacy. TRYMED does not give medical advice.</p></> },
   contact: { title: 'Contact us', body: <><p>The fastest way to reach us is a support request: <L href="/support">open Support</L>. Requests can be linked to an order, and our team replies in the same thread. You will also see a notification when we reply.</p>
     <p className="mt-2">For a medical emergency call <b>112</b>. Support cannot give medical advice.</p>
     <p className="mt-2 text-muted">A public phone number and email address will be added here when the service launches.</p></> },
@@ -56,6 +56,12 @@ const pages: Record<string, Page> = {
     <ul className="list-disc space-y-2 pl-5"><li>Prescription-only medicines are supplied only against a valid prescription verified by a registered pharmacist of a verified pharmacy.</li><li>You upload the prescription and choose one pharmacy. You must agree to share it with that pharmacy.</li><li>The pharmacist may approve it, ask for clarification, or reject it. Reasons are shown to you.</li><li>Substitutes are offered only if the pharmacist flags them, and you must accept them explicitly.</li><li>Some medicines are restricted and are never sold through the cart or a quotation on this platform.</li><li>Medicines that need cold storage cannot be delivered yet.</li></ul>
     <p className="mt-3 text-muted">Which medicines need a prescription or are restricted is a legal classification that must be confirmed against the applicable Schedule by a qualified person before launch.</p></> },
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const p = pages[slug];
+  return p ? { title: p.title, alternates: { canonical: `/info/${slug}` } } : {};
+}
 
 export default async function Info({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
