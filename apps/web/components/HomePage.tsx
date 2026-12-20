@@ -19,7 +19,19 @@ export default function Home() {
   const [recent, setRecent] = useState<Medicine[]>([]);
 
   useEffect(() => { api<Category[]>('/categories').then(setCats).catch(() => setCats([])); }, []);
-  useEffect(() => { try { setRecent(JSON.parse(localStorage.getItem('trymed.viewed') || '[]')); } catch {} }, []);
+  useEffect(() => {
+    try {
+      const list: Medicine[] = JSON.parse(localStorage.getItem('trymed.viewed') || '[]');
+      setRecent(list);
+      // Items saved before photos were stored have no image field: look each one up once and keep it.
+      if (list.some((m: any) => m.imageUrl === undefined)) {
+        Promise.all(list.map(async (m: any) => {
+          if (m.imageUrl !== undefined) return m;
+          try { const d = await api<any>(`/medicines/${m.id}`); return { ...m, imageUrl: d?.imageUrl ?? null }; } catch { return m; }
+        })).then((fresh) => { setRecent(fresh); try { localStorage.setItem('trymed.viewed', JSON.stringify(fresh)); } catch {} });
+      }
+    } catch {}
+  }, []);
 
   const open = nearby?.pharmacies ? nearby.pharmacies.slice(0, 3) : []; // the server already lists open pharmacies first, fastest delivery first
 

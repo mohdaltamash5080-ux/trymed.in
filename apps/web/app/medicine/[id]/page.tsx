@@ -31,7 +31,7 @@ export default function MedicinePage() {
       try {
         const cur = JSON.parse(localStorage.getItem('trymed.viewed') || '[]').filter((m: any) => m.id !== r.id);
         const best = r.offers[0];
-        if (best) localStorage.setItem('trymed.viewed', JSON.stringify([{ id: r.id, name: r.name, strength: r.strength, packSize: r.packSize, requiresPrescription: r.requiresPrescription, minPricePaise: best.sellingPricePaise, mrpPaise: best.mrpPaise, pharmacyCount: r.offers.length, isDemo: r.isDemo, bestPharmacyId: best.pharmacyId, bestPharmacyName: best.pharmacyName }, ...cur].slice(0, 6)));
+        if (best) localStorage.setItem('trymed.viewed', JSON.stringify([{ id: r.id, name: r.name, strength: r.strength, packSize: r.packSize, requiresPrescription: r.requiresPrescription, imageUrl: r.imageUrl ?? null, categorySlug: (r as any).categorySlug, minPricePaise: best.sellingPricePaise, mrpPaise: best.mrpPaise, pharmacyCount: r.offers.length, isDemo: r.isDemo, bestPharmacyId: best.pharmacyId, bestPharmacyName: best.pharmacyName }, ...cur].slice(0, 6)));
       } catch {}
     }).catch((e) => setError(e.message));
   }, [id, loc]);
