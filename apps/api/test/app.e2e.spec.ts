@@ -112,7 +112,7 @@ describe('API (requires seeded PostgreSQL)', () => {
     const req = await request(app.getHttpServer()).post('/auth/otp/request').send({ mobile: '9999900001' }).expect(200);
     expect(req.body.demoMode).toBe(true);
     await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: '9999900001', code: '000000' }).expect(401);
-    await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: '9999900001', code: req.body.demoCode, fullName: 'OTP User' }).expect(200);
+    await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: '9999900001', code: req.body.demoCode, fullName: 'OTP User', password: 'Tr7!mapleRiver' }).expect(200);
   });
 
   it("one customer cannot delete another's address", async () => {

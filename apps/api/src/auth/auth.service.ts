@@ -59,7 +59,7 @@ export class AuthService {
   /** True only when a code can actually reach the user: demo mode, or a configured SMS gateway. */
   otpAvailable(): boolean { return this.demoMode || this.sms.configured(); }
 
-  async verifyOtp(rawMobile: string, code: string, fullName?: string, theme: Theme = 'system') {
+  async verifyOtp(rawMobile: string, code: string, fullName?: string, theme: Theme = 'system', password?: string, email?: string) {
     const mobile = normaliseMobile(rawMobile);
     const ch = await this.db.one<any>(
       `SELECT * FROM otp_challenges WHERE mobile=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1`, [mobile]);
@@ -76,11 +76,18 @@ export class AuthService {
       // New number: the code is right, but we need a name before creating the account. The code stays valid for the next step.
       return { newUser: true as const };
     }
+    let hash: string | null = null; const mail = (email ?? '').trim().toLowerCase() || null;
+    if (!user) {
+      // Checked before the code is used up, so a mistake here can be fixed without asking for a new code.
+      if (!password) throw new BadRequestException('Choose a password');
+      if (mail && (await this.db.one(`SELECT 1 FROM users WHERE email=$1`, [mail]))) throw new ConflictException('That email is already used by another account');
+      hash = await argon2.hash(password, { type: argon2.argon2id });
+    }
     await this.db.query(`UPDATE otp_challenges SET consumed_at=now() WHERE id=$1`, [ch.id]);
     if (!user) {
       user = await this.db.one<any>(
-        `INSERT INTO users (full_name, mobile, mobile_verified_at, theme_preference) VALUES ($1,$2,now(),$3) RETURNING *`,
-        [name, mobile, theme]);
+        `INSERT INTO users (full_name, mobile, mobile_verified_at, email, password_hash, theme_preference) VALUES ($1,$2,now(),$3,$4,$5) RETURNING *`,
+        [name, mobile, mail, hash, theme]);
       await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
     }
     return this.issue(user);
@@ -106,11 +113,16 @@ export class AuthService {
     return { themePreference: theme };
   }
 
-  async login(email: string, password: string) {
-    const user = await this.db.one<any>(`SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL`, [email]);
+  /** `who` is a 10-digit mobile number (optionally with +91) or an email address. */
+  async login(who: string, password: string) {
+    const digits = who.replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, '');
+    const byMobile = /^[6-9]\d{9}$/.test(digits);
+    const user = byMobile
+      ? await this.db.one<any>(`SELECT * FROM users WHERE mobile=$1 AND deleted_at IS NULL`, [`+91${digits}`])
+      : await this.db.one<any>(`SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL`, [who.toLowerCase()]);
     // Same error for unknown email and wrong password.
     const ok = user?.password_hash ? await argon2.verify(user.password_hash, password) : false;
-    if (!user || !ok) throw new UnauthorizedException('Incorrect email or password');
+    if (!user || !ok) throw new UnauthorizedException('Incorrect mobile number, email or password');
     return this.issue(user);
   }
 

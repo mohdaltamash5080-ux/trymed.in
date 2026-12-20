@@ -71,16 +71,12 @@ describe('Email sign-in codes (MojoAuth)', () => {
     expect((await db.one<any>(`SELECT email_verified_at FROM users WHERE email=$1`, [e])).email_verified_at).toBeTruthy();
   });
 
-  it('creates a new account in two steps: right code gives a ticket, the ticket and a name finish it', async () => {
-    const e = mail('d'); created.push(e);
+  it('does not create an account from a new email: sign-up needs a verified mobile number', async () => {
+    const e = mail('d');
     await post('/auth/email-otp/request', { email: e }).expect(200);
-    const first = (await post('/auth/email-otp/verify', { email: e, code: '123456' }).expect(200)).body;
-    expect(first.newUser).toBe(true); expect(first.ticket).toMatch(/^[0-9a-f]{48}$/);
+    const r = await post('/auth/email-otp/verify', { email: e, code: '123456' }).expect(400);
+    expect(r.body.message).toMatch(/mobile number/i);
     expect(await db.one(`SELECT 1 FROM users WHERE email=$1`, [e])).toBeFalsy();
-    await post('/auth/email-otp/verify', { email: e, ticket: 'f'.repeat(48), fullName: 'Someone Else' }).expect(401); // a guessed ticket does nothing
-    const r = await post('/auth/email-otp/verify', { email: e, ticket: first.ticket, fullName: 'New Person' }).expect(200);
-    expect(r.body.user).toMatchObject({ email: e, fullName: 'New Person', role: 'customer' });
-    await post('/auth/email-otp/verify', { email: e, ticket: first.ticket, fullName: 'Again' }).expect(401); // used once
   });
 
   it('refuses administrator accounts and a code verified for a different email', async () => {

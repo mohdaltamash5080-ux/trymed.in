@@ -36,7 +36,7 @@ export class AuthController {
 
   @Post('otp/verify') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference);
+    const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference, dto.password, dto.email);
     if ('newUser' in s) return { newUser: true };   // code is correct; the app now asks for a name and sends the same code again
     return finish(req, res, s);
   }
@@ -48,7 +48,6 @@ export class AuthController {
   async emailOtpVerify(@Body() dto: EmailOtpVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     if (!dto.code && !dto.ticket) throw new BadRequestException('Enter the code from your email');
     const s = await this.emailOtp.verify(dto.email, dto.code, dto.fullName, dto.themePreference, dto.ticket);
-    if ('newUser' in s) return { newUser: true, ticket: s.ticket };   // the code is right; the app now asks for a name and sends the ticket back
     return finish(req, res, s);
   }
 
@@ -60,7 +59,9 @@ export class AuthController {
 
   @Post('login') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const s = await this.auth.login(dto.email.toLowerCase(), dto.password);
+    const who = (dto.identifier ?? dto.email ?? '').trim();
+    if (!who) throw new BadRequestException('Enter your mobile number or email');
+    const s = await this.auth.login(who, dto.password);
     return finish(req, res, s);
   }
 

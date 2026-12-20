@@ -1,4 +1,4 @@
-import { HttpException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { DbService } from '../db/db.service';
 import { Theme } from './dto';
@@ -77,20 +77,14 @@ export class EmailOtpService {
       if (!(await this.codeIsRight(ch, email, code))) { await this.bump(ch.id); throw new UnauthorizedException('Incorrect code'); }
     }
 
-    let user = await this.db.one<any>(`SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL`, [email]);
+    const user = await this.db.one<any>(`SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL`, [email]);
     if (user?.role === 'admin') throw new UnauthorizedException('Administrator accounts sign in with a password.');
-    const name = (fullName ?? '').trim();
-    if (!user && name.length < 2) {
-      // New email: the code is right, but a name is needed. The code can be used only once, so the person gets a ticket for the next step.
-      const t = randomBytes(24).toString('hex');
-      await this.db.query(`UPDATE email_otp_challenges SET verified_at=now(), ticket_hash=$2 WHERE id=$1`, [ch.id, sha(t)]);
-      return { newUser: true as const, ticket: t };
+    if (!user) {
+      // Accounts are created with a verified mobile number, so a new email cannot start one here.
+      throw new BadRequestException('No account uses this email yet. Create your account with your mobile number; you can add this email there.');
     }
     await this.db.query(`UPDATE email_otp_challenges SET consumed_at=now() WHERE id=$1`, [ch.id]);
-    if (!user) {
-      user = await this.db.one<any>(`INSERT INTO users (full_name, email, email_verified_at, theme_preference) VALUES ($1,$2,now(),$3) RETURNING *`, [name.slice(0, 120), email, theme]);
-      await this.db.query(`INSERT INTO customer_profiles (user_id) VALUES ($1)`, [user.id]);
-    } else if (!user.email_verified_at) {
+    if (!user.email_verified_at) {
       await this.db.query(`UPDATE users SET email_verified_at=now() WHERE id=$1`, [user.id]);
     }
     return this.auth.issue(user);

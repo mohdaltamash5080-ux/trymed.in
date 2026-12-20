@@ -24,11 +24,18 @@ describe('Mobile OTP: new numbers are asked for a name, known numbers just conti
     expect(first.body).toEqual({ newUser: true });
     expect(first.headers['set-cookie']).toBeUndefined();                                   // not signed in yet
     expect((await db.one<any>(`SELECT count(*)::int n FROM users WHERE mobile=$1`, [E])).n).toBe(0);
-    await http().post('/auth/otp/verify').send({ mobile: M, code, fullName: ' ' }).expect(200).expect((r) => expect(r.body).toEqual({ newUser: true })); // a blank name does not count
+    await http().post('/auth/otp/verify').send({ mobile: M, code, fullName: ' ', password: 'Tr7!mapleRiver' }).expect(200).expect((r) => expect(r.body).toEqual({ newUser: true })); // a blank name does not count
     const agent = request.agent(app.getHttpServer());
-    await agent.post('/auth/otp/verify').send({ mobile: M, code, fullName: 'Asha Verma', themePreference: 'dark' }).expect(200);
+    await http().post('/auth/otp/verify').send({ mobile: M, code, fullName: 'Asha Verma' }).expect(400);                    // a new account needs a password
+    await http().post('/auth/otp/verify').send({ mobile: M, code, fullName: 'Asha Verma', password: 'password' }).expect(400); // and not a weak one
+    await http().post('/auth/otp/verify').send({ mobile: M, code, fullName: 'Asha Verma', password: 'Tr7!mapleRiver', email: 'not-an-email' }).expect(400);
+    await agent.post('/auth/otp/verify').send({ mobile: M, code, fullName: 'Asha Verma', themePreference: 'dark', password: 'Tr7!mapleRiver', email: 'Asha.Verma@trymed.test' }).expect(200);
     const me = (await agent.get('/auth/me').expect(200)).body;
     expect(me.fullName).toBe('Asha Verma'); expect(me.themePreference).toBe('dark');
+    expect(me.email).toBe('asha.verma@trymed.test');
+    // The chosen password works with the mobile number, with +91, and with the email.
+    for (const who of [M, `+91${M}`, 'asha.verma@trymed.test']) await request(app.getHttpServer()).post('/auth/login').send({ identifier: who, password: 'Tr7!mapleRiver' }).expect(200);
+    await request(app.getHttpServer()).post('/auth/login').send({ identifier: M, password: 'wrong-password1' }).expect(401);
   });
 
   it('a known number signs straight in without a name and keeps its details', async () => {

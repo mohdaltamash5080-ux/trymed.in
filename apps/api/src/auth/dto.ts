@@ -13,7 +13,7 @@ export function weakPasswordReason(pw: string): string | null {
 }
 export function IsStrongPassword(options?: ValidationOptions) {
   return (object: object, propertyName: string) => registerDecorator({
-    name: 'isStrongPassword', target: object.constructor, propertyName, options: { message: 'Choose a stronger password', ...options },
+    name: 'isStrongPassword', target: object.constructor, propertyName, options,
     validator: { validate: (v: unknown) => typeof v === 'string' && weakPasswordReason(v) === null, defaultMessage: (a) => weakPasswordReason(String(a?.value ?? '')) ?? 'Choose a stronger password' },
   });
 }
@@ -33,6 +33,14 @@ export class OtpVerifyDto extends OtpRequestDto {
 
   @IsOptional() @IsIn(THEMES as unknown as string[])
   themePreference?: Theme;   // used only if this sign-in creates a new account
+
+  /** New accounts only: the password they choose, so they can also log in with it later. */
+  @IsOptional() @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) @IsStrongPassword()
+  password?: string;
+
+  /** New accounts only: optional, not verified. */
+  @IsOptional() @IsEmail() @MaxLength(254)
+  email?: string;
 }
 
 export class RegisterDto {
@@ -51,7 +59,10 @@ export class ProfileDto {
 }
 
 export class LoginDto {
-  @IsEmail() email: string;
+  /** A 10-digit mobile number or an email address. */
+  @IsOptional() @IsString() @MaxLength(254) identifier?: string;
+  /** Older clients send the email here. */
+  @IsOptional() @IsEmail() email?: string;
   @IsString() @MaxLength(128) password: string;
 }
 

@@ -36,7 +36,7 @@ describe('Mobile OTP by SMS gateway', () => {
       expect(b).toMatchObject({ route: 'dlt', sender_id: 'TRYMED', message: '1107000001', numbers: M });
       expect(b.variables_values).toMatch(/^\d{6}$/);
       const row = await db.one<any>(`SELECT code_hash FROM otp_challenges WHERE mobile=$1 ORDER BY created_at DESC LIMIT 1`, [E]);
-      await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code: b.variables_values, fullName: 'F2S Tester' }).expect(200);
+      await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code: b.variables_values, fullName: 'F2S Tester', password: 'Tr7!mapleRiver' }).expect(200);
       expect(row.code_hash).toBeTruthy();
       await db.query(`DELETE FROM users WHERE mobile=$1`, [E]);
       gateway = 'error';
@@ -72,7 +72,7 @@ describe('Mobile OTP by SMS gateway', () => {
     const code = body.textMessage.text.match(/\b(\d{6})\b/)![1];
     expect(body.textMessage.text).toContain('TRYMED'); expect(body.textMessage.text).toContain('Do not share');
     await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code: '000000' }).expect(401);
-    await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code, fullName: 'SMS Tester' }).expect(200);
+    await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code, fullName: 'SMS Tester', password: 'Tr7!mapleRiver' }).expect(200);
     await db.query(`DELETE FROM users WHERE mobile=$1`, [E]);
   });
 
