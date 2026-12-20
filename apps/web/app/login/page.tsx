@@ -146,7 +146,7 @@ export default function Login() {
       </div>
         </div>
       </div>
-      <aside className="hidden flex-col justify-between bg-brand-dark p-12 text-white lg:flex" aria-label="About TRYMED">
+      <aside className="hidden flex-col justify-center gap-12 bg-brand-dark p-12 text-white lg:flex" aria-label="About TryMed">
         <div className="max-w-md">
           <h2 className="text-4xl font-bold leading-tight">Medicines. Minutes away.</h2>
           <p className="mt-4 text-white/80">Order from licensed pharmacies on your street and get it delivered by someone who knows the lanes.</p>
