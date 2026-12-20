@@ -93,6 +93,25 @@ export class AuthService {
     return this.issue(user);
   }
 
+  /** Forgot password for a customer who signed up with a mobile number: the SMS code proves the number, then the password is replaced. */
+  async resetPasswordByOtp(rawMobile: string, code: string, password: string) {
+    const mobile = normaliseMobile(rawMobile);
+    const ch = await this.db.one<any>(`SELECT * FROM otp_challenges WHERE mobile=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1`, [mobile]);
+    if (!ch || ch.expires_at < new Date()) throw new UnauthorizedException('OTP expired. Request a new one.');
+    if (ch.attempts >= MAX_ATTEMPTS) throw new HttpException('Too many incorrect attempts. Request a new OTP.', 429);
+    if (ch.code_hash !== sha(`${mobile}:${code}`)) {
+      await this.db.query(`UPDATE otp_challenges SET attempts = attempts + 1 WHERE id=$1`, [ch.id]);
+      throw new UnauthorizedException('Incorrect OTP');
+    }
+    const user = await this.db.one<any>(`SELECT * FROM users WHERE mobile=$1 AND deleted_at IS NULL`, [mobile]);
+    if (!user || user.role !== 'customer') throw new UnauthorizedException('No customer account uses this number. Create an account instead.');
+    await this.db.query(`UPDATE otp_challenges SET consumed_at=now() WHERE id=$1`, [ch.id]);
+    const hash = await argon2.hash(password, { type: argon2.argon2id });
+    await this.db.query(`UPDATE users SET password_hash=$2 WHERE id=$1`, [user.id, hash]);
+    await this.db.query(`UPDATE refresh_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, [user.id]);   // other devices sign in again
+    return this.issue(user);
+  }
+
   async register(fullName: string, email: string, password: string, theme: Theme = 'system') {
     const exists = await this.db.one(`SELECT 1 FROM users WHERE email=$1`, [email]);
     if (exists) throw new ConflictException('An account with this email already exists');

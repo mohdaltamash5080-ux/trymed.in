@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { Logo } from '@/components/Logo';
 import { ClipboardCheck, MapPin, Wallet } from 'lucide-react';
 
-type View = 'start' | 'code' | 'finish' | 'password' | 'forgot';
+type View = 'start' | 'code' | 'finish' | 'password' | 'forgot' | 'resetcode';
 
 const isMobile = (v: string) => /^[6-9]\d{9}$/.test(v.replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, ''));
 const isEmail = (v: string) => /^\S+@\S+\.\S+$/.test(v.trim());
@@ -69,10 +69,22 @@ export default function Login() {
     await api('/auth/login', { method: 'POST', body: JSON.stringify({ identifier: byMobile ? tenDigits(who) : who.trim(), password }) });
     await done();
   }); };
-  const forgot = (e: React.FormEvent) => { e.preventDefault(); run(async () => { const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email: who.trim() }) }); setInfo(r.message); }); };
+  // Forgot password: an email gets a reset link; a mobile number gets an SMS code, which then lets the person choose a new password.
+  const forgot = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
+    if (byMobile) {
+      if (!otpOk) throw new Error('Codes by SMS are not available right now. Reset with your email, or contact support.');
+      const r = await api('/auth/otp/request', { method: 'POST', body: JSON.stringify({ mobile: tenDigits(who) }) });
+      setDemoCode(r?.demoMode ? r.demoCode : ''); setCode(''); setPassword(''); setView('resetcode'); return;
+    }
+    const r = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email: who.trim() }) }); setInfo(r.message);
+  }); };
+  const resetByCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
+    await api('/auth/password/reset-by-otp', { method: 'POST', body: JSON.stringify({ mobile: tenDigits(who), code, password }) });
+    await done();
+  }); };
 
-  const heading = view === 'finish' ? 'Finish your account' : view === 'code' ? 'Enter the code' : view === 'password' ? 'Login with password' : view === 'forgot' ? 'Reset password' : 'Sign up or login with a code';
-  const sub = view === 'finish' ? 'Your mobile number is verified. Add a name and choose a password.' : view === 'code' ? (byMobile ? `We sent a 6-digit code to +91 ${tenDigits(who)}.` : `We sent a code to ${who.trim()}.`) : view === 'password' ? 'Use the mobile number or email and the password you chose.' : view === 'forgot' ? 'We will email you a reset link.' : 'Enter your mobile number or email. New here? We will set up your account after you confirm the code.';
+  const heading = view === 'finish' ? 'Finish your account' : view === 'code' ? 'Enter the code' : view === 'password' ? 'Login with password' : view === 'forgot' || view === 'resetcode' ? 'Reset password' : 'Sign up or login with a code';
+  const sub = view === 'finish' ? 'Your mobile number is verified. Add a name and choose a password.' : view === 'code' ? (byMobile ? `We sent a 6-digit code to +91 ${tenDigits(who)}.` : `We sent a code to ${who.trim()}.`) : view === 'password' ? 'Use the mobile number or email and the password you chose.' : view === 'forgot' ? 'Enter your mobile number to get a code, or your email to get a reset link.' : view === 'resetcode' ? `We sent a 6-digit code to +91 ${tenDigits(who)}. Enter it and choose a new password.` : 'Enter your mobile number or email. New here? We will set up your account after you confirm the code.';
 
   return (
     <div className="fixed inset-0 z-[45] grid overflow-y-auto bg-white lg:grid-cols-2">
@@ -133,10 +145,19 @@ export default function Login() {
 
         {view === 'forgot' && (
           <form onSubmit={forgot} className="mt-6 space-y-3">
-            <div><label htmlFor="fe" className="text-sm font-medium">Email</label><input id="fe" type="email" className="input mt-1" value={who.includes('@') ? who : ''} onChange={(e) => setWho(e.target.value)} required /></div>
-            <button className="btn-primary w-full" disabled={busy || !isEmail(who)}>Send reset link</button>
+            <div><label htmlFor="fe" className="text-sm font-medium">Mobile number or email</label><input id="fe" className="input mt-1" inputMode="email" autoComplete="username" value={who} onChange={(e) => setWho(e.target.value)} required /></div>
+            <button className="btn-primary w-full" disabled={busy || !(byMobile || byEmail)}>{byMobile ? 'Send OTP' : 'Send reset link'}</button>
             <button type="button" className="btn-ghost w-full" onClick={() => { setError(''); setInfo(''); setView('password'); }}>Back to login</button>
-            <p className="text-xs text-muted">No email on your account? Log in with a code sent to your mobile number, then contact support to reset your password.</p>
+          </form>
+        )}
+
+        {view === 'resetcode' && (
+          <form onSubmit={resetByCode} className="mt-6 space-y-3">
+            {demoCode && <p className="rounded border border-accent/40 bg-accent/10 p-2 text-xs"><b>Demo mode:</b> no SMS provider is connected. Your code is <b className="tracking-widest">{demoCode}</b>.</p>}
+            <div><label htmlFor="rc" className="text-sm font-medium">Enter 6-digit OTP</label><input id="rc" className="input mt-1 tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></div>
+            <div><label htmlFor="rp" className="text-sm font-medium">New password</label><PasswordInput id="rp" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required /><p className="mt-1 text-xs text-muted">At least 8 characters with a letter and a number.</p></div>
+            <button className="btn-primary w-full" disabled={busy || code.length !== 6 || password.length < 8}>Set password and login</button>
+            <button type="button" className="btn-ghost w-full" onClick={() => { setError(''); setView('forgot'); }}>Back</button>
           </form>
         )}
 

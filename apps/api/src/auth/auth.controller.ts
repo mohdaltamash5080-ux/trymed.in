@@ -7,7 +7,7 @@ import { MfaService } from './mfa.service';
 import { EmailOtpService } from './email-otp.service';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard, CurrentUser, MfaExempt, Roles } from './auth.guard';
-import { EmailOtpRequestDto, EmailOtpVerifyDto, ForgotDto, LoginDto, OtpRequestDto, OtpVerifyDto, PreferencesDto, ProfileDto, RegisterDto, ResetDto } from './dto';
+import { EmailOtpRequestDto, EmailOtpVerifyDto, ForgotDto, LoginDto, OtpRequestDto, OtpResetDto, OtpVerifyDto, PreferencesDto, ProfileDto, RegisterDto, ResetDto } from './dto';
 
 const prod = () => process.env.NODE_ENV === 'production';
 const MFA_ROLES = ['admin', 'pharmacy_owner', 'pharmacist', 'pharmacy_staff', 'delivery_partner'] as const;
@@ -39,6 +39,11 @@ export class AuthController {
     const s = await this.auth.verifyOtp(dto.mobile, dto.code, dto.fullName, dto.themePreference, dto.password, dto.email);
     if ('newUser' in s) return { newUser: true };   // code is correct; the app now asks for a name and sends the same code again
     return finish(req, res, s);
+  }
+
+  @Post('password/reset-by-otp') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async resetByOtp(@Body() dto: OtpResetDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return finish(req, res, await this.auth.resetPasswordByOtp(dto.mobile, dto.code, dto.password));
   }
 
   @Post('email-otp/request') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 60_000 } })

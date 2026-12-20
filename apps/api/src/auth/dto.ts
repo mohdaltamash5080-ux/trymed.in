@@ -78,6 +78,11 @@ export function normaliseMobile(raw: string): string {
   return `+91${digits}`;
 }
 
+export class OtpResetDto extends OtpRequestDto {
+  @Length(6, 6) @Matches(/^[0-9]{6}$/) code: string;
+  @IsString() @MinLength(8, { message: 'Password must be at least 8 characters' }) @MaxLength(128) @IsStrongPassword() password: string;
+}
+
 export class EmailOtpRequestDto {
   @IsEmail() @MaxLength(254)
   email: string;

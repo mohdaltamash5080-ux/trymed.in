@@ -56,3 +56,23 @@ describe('Mobile OTP: new numbers are asked for a name, known numbers just conti
     await request(app.getHttpServer()).post('/auth/otp/verify').send({ mobile: M, code: code === '000000' ? '111111' : '000000' }).expect(401);
   });
 });
+
+describe('Forgot password by mobile code', () => {
+  let app: INestApplication; let db: DbService; const M2 = '9999900092'; const E2 = '+91' + M2;
+  beforeAll(async () => { process.env.OTP_DEMO_MODE = 'true'; const mod = await Test.createTestingModule({ imports: [AppModule] }).compile(); app = mod.createNestApplication(); configure(app); await app.init(); db = app.get(DbService); await db.query(`DELETE FROM users WHERE mobile=$1`, [E2]); });
+  afterAll(async () => { await db.query(`DELETE FROM users WHERE mobile=$1`, [E2]); await db.query(`DELETE FROM otp_challenges WHERE mobile=$1`, [E2]); await app.close(); });
+  const http = () => request(app.getHttpServer());
+  it('a customer proves the number with a code and sets a new password; unknown numbers and weak passwords are refused', async () => {
+    let code = (await http().post('/auth/otp/request').send({ mobile: M2 }).expect(200)).body.demoCode;
+    await http().post('/auth/otp/verify').send({ mobile: M2, code, fullName: 'Reset Tester', password: 'Tr7!mapleRiver' }).expect(200);
+    code = (await http().post('/auth/otp/request').send({ mobile: M2 }).expect(200)).body.demoCode;
+    await http().post('/auth/password/reset-by-otp').send({ mobile: M2, code, password: 'password' }).expect(400);
+    await http().post('/auth/password/reset-by-otp').send({ mobile: M2, code: '000000', password: 'Newer9!password' }).expect(401);
+    await http().post('/auth/password/reset-by-otp').send({ mobile: M2, code, password: 'Newer9!password' }).expect(200);
+    await http().post('/auth/login').send({ identifier: M2, password: 'Newer9!password' }).expect(200);
+    await http().post('/auth/login').send({ identifier: M2, password: 'Tr7!mapleRiver' }).expect(401);
+    const other = (await http().post('/auth/otp/request').send({ mobile: '9999900093' }).expect(200)).body.demoCode;
+    await http().post('/auth/password/reset-by-otp').send({ mobile: '9999900093', code: other, password: 'Newer9!password' }).expect(401);   // no account for this number
+    await db.query(`DELETE FROM otp_challenges WHERE mobile='+919999900093'`);
+  });
+});
