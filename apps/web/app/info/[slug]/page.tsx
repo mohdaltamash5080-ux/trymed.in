@@ -16,7 +16,8 @@ const pages: Record<string, Page> = {
     <p className="mt-2">Prescription-only medicines are sold only against a valid prescription checked by a registered pharmacist at the pharmacy. TRYMED does not give medical advice.</p></> },
   contact: { title: 'Contact us', body: <><p>The fastest way to reach us is a support request: <L href="/support">open Support</L>. Requests can be linked to an order, and our team replies in the same thread. You will also see a notification when we reply.</p>
     <p className="mt-2">For a medical emergency call <b>112</b>. Support cannot give medical advice.</p>
-    <p className="mt-2 text-muted">A public phone number and email address will be added here when the service launches.</p></> },
+    <H>Contact details</H>
+    <ul className="space-y-1"><li>Email: <a className="font-semibold text-brand underline" href="mailto:support@trymed.in">support@trymed.in</a></li><li>Phone: <a className="font-semibold text-brand underline" href="tel:+918851672351">+91 88516 72351</a></li><li>Address: D82, Shaheen Bagh, New Delhi, Delhi 110025</li></ul></> },
   'help-centre': { title: 'Help Centre', body: <ul className="list-disc space-y-2 pl-5"><li>Questions about ordering, delivery or payments: <L href="/info/faqs">read the FAQs</L>.</li><li>A problem with an order: open the order from <L href="/orders">My orders</L> and choose "Need help with this order?".</li><li>Anything else: <L href="/support">contact support</L>.</li><li>Want to talk to a pharmacist about a prescription: <L href="/callback">request a callback</L>.</li></ul> },
   faqs: { title: 'FAQs', body: <div className="space-y-3">{[
     ['How does ordering work?', 'Set your delivery location, pick medicines from a nearby pharmacy, check out, and track the order. The pharmacy confirms and packs it, then a delivery partner brings it to you.'],
