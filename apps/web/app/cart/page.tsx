@@ -8,6 +8,7 @@ import { freeDeliveryProgress, useDeliveryTerms } from '@/lib/deliveryTerms';
 import { discountPct, rupees } from '@/lib/format';
 import { EmptyCartArt } from '@/components/EmptyCartArt';
 import { OrderAgain } from '@/components/OrderAgain';
+import { ConsolidateBanner } from '@/components/ConsolidateBanner';
 import { Tween } from '@/components/motion';
 
 function CartSkeleton() {
@@ -53,6 +54,7 @@ export default function Cart() {
         <button className="btn-ghost h-8 shrink-0 text-xs font-semibold text-brand" onClick={() => setModalOpen(true)}>{loc ? 'Change' : 'Choose'}</button>
       </div>
       {groups.length > 1 && <p className="mb-3 rounded border border-accent/40 bg-accent/10 p-3 text-sm">Your items come from {groups.length} pharmacies. Each pharmacy is checked out as a separate order.</p>}
+      {groups.length > 1 && <ConsolidateBanner />}
       <div className="space-y-4">
         {groups.map((g) => {
           const ready = g.filter((i) => !i.requiresPrescription); const rx = g.filter((i) => i.requiresPrescription);

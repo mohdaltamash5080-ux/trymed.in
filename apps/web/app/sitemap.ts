@@ -11,6 +11,7 @@ const PAGES: { path: string; priority: number }[] = [
   { path: '/info/faqs', priority: 0.5 },
   { path: '/info/grievance', priority: 0.3 },
   { path: '/info/refunds', priority: 0.3 },
+  { path: '/info/shipping-delivery', priority: 0.3 },
   { path: '/info/prescription-policy', priority: 0.3 },
   { path: '/privacy-policy', priority: 0.3 },
   { path: '/terms', priority: 0.3 },

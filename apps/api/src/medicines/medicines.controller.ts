@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { MedicinesService } from './medicines.service';
 
 const num = (v?: string) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -25,6 +25,16 @@ export class MedicinesController {
       minPrice: num(minPrice), maxPrice: num(maxPrice),
       pharmacyId: pharmacy && /^[0-9a-f-]{36}$/i.test(pharmacy) ? pharmacy : undefined,
     });
+  }
+
+  /** ?items=<uuid>:<qty>,<uuid>:<qty>&lat&lng: the stores that can supply the whole basket, nearest first. */
+  @Get('medicines/consolidate')
+  consolidate(@Query('items') items = '', @Query('lat') lat?: string, @Query('lng') lng?: string) {
+    const la = num(lat), ln = num(lng);
+    if (la === undefined || ln === undefined) throw new BadRequestException('Location is required');
+    const parsed = items.split(',').filter(Boolean).slice(0, 30).map((s) => s.split(':'));
+    if (parsed.length === 0 || parsed.some(([id, q]) => !/^[0-9a-f-]{36}$/i.test(id ?? '') || !/^\d{1,2}$/.test(q ?? '') || Number(q) < 1)) throw new BadRequestException('Invalid items');
+    return this.svc.consolidate(parsed.map(([id, q]) => ({ id, qty: Number(q) })), la, ln);
   }
 
   @Get('medicines/suggest')
