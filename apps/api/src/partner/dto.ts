@@ -23,6 +23,7 @@ export class RegisterPharmacyDto {
   @Matches(HHMM, { message: 'Enter the opening time as HH:MM' }) opensAt: string;
   @Matches(HHMM, { message: 'Enter the closing time as HH:MM' }) closesAt: string;
   @Type(() => Number) @IsInt({ message: 'Delivery radius must be a whole number of metres' }) @Min(500, { message: 'Delivery radius must be at least 500 metres' }) @Max(10000, { message: 'Delivery radius can be at most 10000 metres' }) deliveryRadiusM: number;
+  @IsOptional() @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TRYMED or your store' }) deliveryMode?: 'trymed' | 'store';
 }
 
 export class AddInventoryDto {
@@ -53,6 +54,10 @@ export class DecisionDto {
 export class HoursDto {
   @IsObject() weekly: Record<string, { open: boolean; from: string; to: string }>;
   @IsArray() specialDays: { date: string; closed: boolean; from?: string; to?: string }[];
+}
+
+export class DeliveryModeDto {
+  @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TRYMED or your store' }) deliveryMode: 'trymed' | 'store';
 }
 
 export class RadiusDto {

@@ -85,7 +85,7 @@ export class DeliveryService {
               round(ST_Distance(ph.location, o.delivery_location))::int AS "toCustomerM",
               o.delivery_pincode AS "dropPincode", (o.payment_method='cod') AS "collectCash", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise", o.items_total_paise AS "itemsPaise"
          FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp
-        WHERE dp.id=$1 AND o.status='ready_for_pickup' AND dp.last_location IS NOT NULL
+        WHERE dp.id=$1 AND o.status='ready_for_pickup' AND o.delivery_mode='trymed' AND dp.last_location IS NOT NULL
           AND ST_DWithin(ph.location, dp.last_location, $2)
           AND NOT EXISTS (SELECT 1 FROM delivery_assignments a WHERE a.order_id=o.id AND a.status = ANY(ARRAY['accepted','picked_up','out_for_delivery','delivered']))
         ORDER BY ST_Distance(ph.location, dp.last_location) LIMIT 20`, [p.id, JOB_RADIUS_M]);
@@ -99,8 +99,9 @@ export class DeliveryService {
     const st = await this.settings.get();
     const res = await this.db.tx(async (c) => {
       if ((await c.query(`SELECT 1 FROM delivery_assignments WHERE partner_id=$1 AND status = ANY($2)`, [p.id, ACTIVE])).rowCount) throw new BadRequestException('You already have an active delivery');
-      const o = (await c.query(`SELECT o.id, o.status, o.items_total_paise AS "itemsPaise", ST_DWithin(ph.location, dp.last_location, $3) AS near FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp WHERE o.id=$1 AND dp.id=$2 FOR UPDATE OF o`, [orderId, p.id, JOB_RADIUS_M])).rows[0];
+      const o = (await c.query(`SELECT o.id, o.status, o.items_total_paise AS "itemsPaise", o.delivery_mode AS "deliveryMode", ST_DWithin(ph.location, dp.last_location, $3) AS near FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id, delivery_partners dp WHERE o.id=$1 AND dp.id=$2 FOR UPDATE OF o`, [orderId, p.id, JOB_RADIUS_M])).rows[0];
       if (!o) throw new NotFoundException();
+      if (o.deliveryMode === 'store') throw new ConflictException('This pharmacy delivers its own orders');
       if (o.status !== 'ready_for_pickup') throw new ConflictException('This delivery is no longer available');
       if (!o.near) throw new BadRequestException('This pharmacy is too far from your location');
       try {
@@ -217,7 +218,7 @@ export class DeliveryService {
   // ---------- customer tracking ----------
   async tracking(userId: string, orderId: string) {
     const o = await this.db.one<any>(
-      `SELECT o.id, o.status, o.delivery_otp_enc, ph.name AS "pharmacyName", ST_Y(ph.location::geometry) AS "pharmacyLat", ST_X(ph.location::geometry) AS "pharmacyLng",
+      `SELECT o.id, o.status, o.delivery_otp_enc, o.delivery_mode AS "deliveryMode", ph.contact_number AS "storePhone", ph.name AS "pharmacyName", ST_Y(ph.location::geometry) AS "pharmacyLat", ST_X(ph.location::geometry) AS "pharmacyLng",
               ST_Y(o.delivery_location::geometry) AS "dropLat", ST_X(o.delivery_location::geometry) AS "dropLng"
          FROM orders o JOIN pharmacies ph ON ph.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [orderId, userId]);
     if (!o) throw new NotFoundException();
@@ -233,11 +234,13 @@ export class DeliveryService {
       const d = (await this.db.one<any>(`SELECT ST_Distance(ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, ST_SetSRID(ST_MakePoint($3,$4),4326)::geography) AS m`, [a.lng, a.lat, target[1], target[0]])).m;
       etaMinutes = Math.max(1, Math.round(d / SPEED_MPS / 60)) + (a.status === 'accepted' ? Math.max(1, Math.round((await this.db.one<any>(`SELECT ST_Distance(ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, ST_SetSRID(ST_MakePoint($3,$4),4326)::geography) AS m`, [o.pharmacyLng, o.pharmacyLat, o.dropLng, o.dropLat])).m / SPEED_MPS / 60)) : 0);
     }
-    const showOtp = ['delivery_assigned', 'picked_up', 'out_for_delivery'].includes(o.status) && o.delivery_otp_enc;
+    const store = o.deliveryMode === 'store';
+    const showOtp = (store ? ['ready_for_pickup', 'out_for_delivery'] : ['delivery_assigned', 'picked_up', 'out_for_delivery']).includes(o.status) && o.delivery_otp_enc;
     return {
       status: o.status, pharmacy: { name: o.pharmacyName, lat: o.pharmacyLat, lng: o.pharmacyLng }, drop: { lat: o.dropLat, lng: o.dropLng },
       // The partner's position is only shared while the delivery is in progress, never after it is delivered.
       partner: a ? (() => { const live = ['accepted', 'picked_up', 'out_for_delivery'].includes(a.status); return { firstName: a.partnerFirstName, vehicleType: a.vehicleType, phone: live ? a.partnerPhone : null, canChat: live, lat: live ? a.lat : null, lng: live ? a.lng : null, updatedAt: live ? a.updatedAt : null }; })() : null,
+      storeDelivery: store ? { name: o.pharmacyName, phone: ['ready_for_pickup', 'out_for_delivery'].includes(o.status) ? o.storePhone : null } : null,
       etaMinutes, etaIsEstimate: true, deliveryCode: showOtp ? decrypt(o.delivery_otp_enc) : null,
     };
   }

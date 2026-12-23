@@ -35,7 +35,7 @@ export class AdminOpsService {
           (SELECT count(*)::int FROM support_tickets WHERE status IN ('open','in_progress')) AS "openTickets",
           (SELECT count(*)::int FROM delivery_partners WHERE is_online AND status='approved') AS "partnersOnline",
           (SELECT count(*)::int FROM orders WHERE status IN ('placed','pharmacy_confirmed','packing','ready_for_pickup','delivery_assigned','picked_up','out_for_delivery')) AS "ordersInProgress",
-          (SELECT count(*)::int FROM orders WHERE status='ready_for_pickup' AND NOT EXISTS (SELECT 1 FROM delivery_assignments a WHERE a.order_id=orders.id AND a.status IN ('accepted','picked_up','out_for_delivery','delivered'))) AS "awaitingPartner"`),
+          (SELECT count(*)::int FROM orders WHERE status='ready_for_pickup' AND delivery_mode='trymed' AND NOT EXISTS (SELECT 1 FROM delivery_assignments a WHERE a.order_id=orders.id AND a.status IN ('accepted','picked_up','out_for_delivery','delivered'))) AS "awaitingPartner"`),
     ]);
     return { days, totals, byDay, byStatus, topPharmacies: topPharm, topProducts: topMeds, operations: ops, demoData: (await this.db.one<any>(`SELECT bool_or(is_demo) AS d FROM pharmacies`))?.d ?? false };
   }
@@ -46,9 +46,11 @@ export class AdminOpsService {
   async unsettled(until: string) {
     const s = await this.settings.get();
     const rows = await this.db.query(`SELECT p.id AS "pharmacyId", p.name, count(*)::int AS "orderCount", sum(o.items_total_paise)::bigint AS "grossPaise",
-        COALESCE(sum(o.items_total_paise) FILTER (WHERE o.payment_method='cod'),0)::bigint AS "codPaise", p.commission_bps AS "overrideBps"
+        COALESCE(sum(o.items_total_paise) FILTER (WHERE o.payment_method='cod'),0)::bigint AS "codPaise", p.commission_bps AS "overrideBps",
+        COALESCE(sum(o.delivery_fee_paise) FILTER (WHERE o.delivery_mode='store'),0)::bigint AS "storeDeliveryFeePaise",
+        COALESCE(sum(o.total_paise) FILTER (WHERE o.delivery_mode='store' AND o.payment_method='cod'),0)::bigint AS "storeCashHeldPaise"
       FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE ${this.eligible.replace('$2', '$1')} GROUP BY p.id, p.name, p.commission_bps ORDER BY p.name`, [until]);
-    return { commissionBps: s.commissionBps, rows: rows.map((r) => { const bps: number | null = r.overrideBps ?? s.commissionBps; return { ...r, commissionBps: bps, usesOverride: r.overrideBps != null, commissionPaise: bps == null ? null : Math.round(Number(r.grossPaise) * bps / 10000) }; }) };
+    return { commissionBps: s.commissionBps, rows: rows.map((r) => { const bps: number | null = r.overrideBps ?? s.commissionBps; const commissionPaise = bps == null ? null : Math.round(Number(r.grossPaise) * bps / 10000); return { ...r, commissionBps: bps, usesOverride: r.overrideBps != null, commissionPaise, netPaise: commissionPaise == null ? null : Number(r.grossPaise) - commissionPaise + Number(r.storeDeliveryFeePaise) - Number(r.storeCashHeldPaise) }; }) };
   }
 
   /** Set or clear (null) one pharmacy's commission rate. Applies to future settlements only. */
@@ -67,20 +69,23 @@ export class AdminOpsService {
     const rate: number | null = ph.bps ?? s.commissionBps;
     if (rate == null) throw new BadRequestException('Set the commission rate in Settings (or for this pharmacy) before creating settlements');
     return this.db.tx(async (c) => {
-      const t = (await c.query(`SELECT count(*)::int AS n, COALESCE(sum(o.items_total_paise),0)::bigint AS gross FROM orders o WHERE o.pharmacy_id=$1 AND ${this.eligible}`, [pharmacyId, until])).rows[0];
+      const t = (await c.query(`SELECT count(*)::int AS n, COALESCE(sum(o.items_total_paise),0)::bigint AS gross,
+          COALESCE(sum(o.delivery_fee_paise) FILTER (WHERE o.delivery_mode='store'),0)::bigint AS fee, COALESCE(sum(o.total_paise) FILTER (WHERE o.delivery_mode='store' AND o.payment_method='cod'),0)::bigint AS cash FROM orders o WHERE o.pharmacy_id=$1 AND ${this.eligible}`, [pharmacyId, until])).rows[0];
       if (!t.n) throw new BadRequestException('No unsettled delivered orders up to that date');
       const gross = Number(t.gross); const commission = Math.round(gross * rate / 10000);
-      const st = (await c.query(`INSERT INTO settlements (pharmacy_id, period_end, order_count, gross_paise, commission_bps, commission_paise, net_paise, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [pharmacyId, until, t.n, gross, rate, commission, gross - commission, adminId])).rows[0];
+      // Store-delivered orders: the delivery fee is the store's (no commission on it), and cash the store already collected on its cash-on-delivery orders is taken off what TRYMED pays. A negative net means the store owes TRYMED.
+      const fee = Number(t.fee), cash = Number(t.cash), net = gross - commission + fee - cash;
+      const st = (await c.query(`INSERT INTO settlements (pharmacy_id, period_end, order_count, gross_paise, commission_bps, commission_paise, net_paise, store_delivery_fee_paise, store_cash_held_paise, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [pharmacyId, until, t.n, gross, rate, commission, net, fee, cash, adminId])).rows[0];
       await c.query(`UPDATE orders o SET settlement_id=$3 WHERE o.pharmacy_id=$1 AND ${this.eligible}`, [pharmacyId, until, st.id]);
       await c.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'settlement.create','settlement',$2)`, [adminId, st.id]);
-      return { id: st.id, grossPaise: gross, commissionPaise: commission, netPaise: gross - commission };
+      return { id: st.id, grossPaise: gross, commissionPaise: commission, netPaise: net };
     });
   }
 
   listSettlements(pharmacyId?: string) {
     return this.db.query(`SELECT s.id, p.name AS "pharmacyName", s.period_end AS "periodEnd", s.order_count AS "orderCount", s.gross_paise::bigint AS "grossPaise", s.commission_bps AS "commissionBps", s.commission_paise::bigint AS "commissionPaise",
-        s.net_paise::bigint AS "netPaise", s.status, s.payment_reference AS "paymentReference", s.created_at AS "createdAt", s.paid_at AS "paidAt"
+        s.net_paise::bigint AS "netPaise", s.store_delivery_fee_paise::bigint AS "storeDeliveryFeePaise", s.store_cash_held_paise::bigint AS "storeCashHeldPaise", s.status, s.payment_reference AS "paymentReference", s.created_at AS "createdAt", s.paid_at AS "paidAt"
       FROM settlements s JOIN pharmacies p ON p.id=s.pharmacy_id WHERE ($1::uuid IS NULL OR s.pharmacy_id=$1) ORDER BY s.created_at DESC LIMIT 100`, [pharmacyId ?? null]);
   }
 

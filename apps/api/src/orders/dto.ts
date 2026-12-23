@@ -22,7 +22,7 @@ export class CheckoutDto {
 
 export class CancelDto { @IsOptional() @IsString() @MaxLength(300) reason?: string; }
 export class OrderActionDto {
-  @IsIn(['accept', 'reject', 'packing', 'ready']) action: string;
+  @IsIn(['accept', 'reject', 'packing', 'ready', 'dispatch', 'deliver', 'fail']) action: string;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 

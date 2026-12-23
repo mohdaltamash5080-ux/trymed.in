@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryBadge } from '@/components/DeliveryBadge';
 import { useState } from 'react';
 import Link from 'next/link';
 import { FileText, MapPin, Pill, Plus, Trash2 } from 'lucide-react';
@@ -62,7 +63,7 @@ export default function Cart() {
           const prog = freeDeliveryProgress(terms, total);
           return (
             <section key={g[0].pharmacyId} className="card overflow-hidden" aria-label={`Items from ${g[0].pharmacyName}`}>
-              <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5"><h2 className="truncate text-sm font-bold">Sold by {g[0].pharmacyName}</h2><span className="shrink-0 text-xs text-muted">{g.reduce((n, i) => n + i.qty, 0)} {g.reduce((n, i) => n + i.qty, 0) === 1 ? 'item' : 'items'}</span></div>
+              <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5"><h2 className="truncate text-sm font-bold">Sold by {g[0].pharmacyName}</h2><DeliveryBadge mode={g[0].deliveryMode} /><span className="shrink-0 text-xs text-muted">{g.reduce((n, i) => n + i.qty, 0)} {g.reduce((n, i) => n + i.qty, 0) === 1 ? 'item' : 'items'}</span></div>
               {prog && (
                 <div className={`px-4 py-2.5 text-sm ${prog.unlocked ? 'bg-mint text-brand-dark' : 'bg-accent/10'}`} data-testid="free-delivery">
                   <p className="font-medium">{prog.unlocked ? 'You have free delivery on this order.' : `Add ${rupees(prog.left)} more to get free delivery.`}</p>

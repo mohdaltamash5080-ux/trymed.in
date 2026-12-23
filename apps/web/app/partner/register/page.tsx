@@ -10,7 +10,7 @@ import { useRequireAuth } from '@/lib/useRequireAuth';
 const empty = {
   pharmacyName: '', ownerName: '', contactNumber: '', contactEmail: '', addressLine: '', locality: '', pincode: '', lat: '', lng: '',
   drugLicenceNumber: '', drugLicenceValidUntil: '', pharmacistName: '', pharmacistRegistrationNumber: '', gstin: '',
-  bankAccountNumber: '', bankIfsc: '', opensAt: '09:00', closesAt: '22:00', deliveryRadiusM: '3000',
+  bankAccountNumber: '', bankIfsc: '', opensAt: '09:00', closesAt: '22:00', deliveryRadiusM: '3000', deliveryMode: '',
 };
 
 // Defined at module level: a component declared inside the page is a new type on every render, which remounts the input and drops focus after each keystroke.
@@ -73,6 +73,16 @@ export default function Register() {
         <FieldInput f={f} set={set} errors={fieldErrors} k="opensAt" label="Opens at" type="time" required /><FieldInput f={f} set={set} errors={fieldErrors} k="closesAt" label="Closes at" type="time" required />
         <FieldInput f={f} set={set} errors={fieldErrors} k="deliveryRadiusM" label="Delivery radius (metres, 500–10000)" inputMode="numeric" required />
       </section>
+      <fieldset className="card space-y-2 p-4" aria-describedby="dm-help">
+        <legend className="px-1 font-bold">Who delivers your orders?</legend>
+        <p id="dm-help" className="text-xs text-muted">You can change this later in Store settings. It applies to new orders only.</p>
+        {([['trymed', 'Delivery managed by TRYMED', 'TRYMED delivery partners pick up and deliver your orders. TRYMED keeps the delivery fee to pay them.'], ['store', 'Delivery managed by my store', 'Your own staff deliver. The delivery charge, where one applies, goes to your store, and customers see a "Delivery managed by store" badge. You collect any cash on delivery yourself.']] as const).map(([v, t, d]) => (
+          <label key={v} className={`flex cursor-pointer gap-3 rounded border p-3 ${f.deliveryMode === v ? 'border-brand bg-brand-mint' : 'border-line'}`}>
+            <input type="radio" name="deliveryMode" value={v} checked={f.deliveryMode === v} onChange={() => setF((x) => ({ ...x, deliveryMode: v }))} required className="mt-1" />
+            <span><span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-muted">{d}</span></span>
+          </label>))}
+        {fieldErrors.deliveryMode?.[0] && <p className="text-xs text-danger">{fieldErrors.deliveryMode[0]}</p>}
+      </fieldset>
       <section className="card grid gap-3 p-4 sm:grid-cols-2"><h2 className="font-bold sm:col-span-2">Licence and pharmacist</h2>
         <FieldInput f={f} set={set} errors={fieldErrors} k="drugLicenceNumber" label="Drug licence number" required /><FieldInput f={f} set={set} errors={fieldErrors} k="drugLicenceValidUntil" label="Licence valid until" type="date" required />
         <FieldInput f={f} set={set} errors={fieldErrors} k="pharmacistName" label="Registered pharmacist name" required /><FieldInput f={f} set={set} errors={fieldErrors} k="pharmacistRegistrationNumber" label="Pharmacist registration number" required />

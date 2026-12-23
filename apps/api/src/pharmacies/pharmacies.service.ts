@@ -17,7 +17,7 @@ export class PharmaciesService {
   async nearby(lat: number, lng: number, limit = 12): Promise<NearbyResult> {
     // Only approved, order-accepting pharmacies whose own coverage radius includes the point.
     const rows = await this.db.query(
-      `SELECT p.id, p.name, p.locality, p.pincode, p.photo_url, p.is_demo,
+      `SELECT p.id, p.name, p.locality, p.pincode, p.photo_url, p.is_demo, p.delivery_mode,
               p.opens_at::text AS opens_at, p.closes_at::text AS closes_at, p.weekly_hours, p.special_days,
               p.pharmacist_available, p.open_order_count, p.avg_prep_minutes,
               p.delivery_radius_m, ST_Y(p.location::geometry) AS plat, ST_X(p.location::geometry) AS plng,
@@ -54,6 +54,7 @@ export class PharmaciesService {
       estimatedDeliveryMinutes: etaMinutes(legs.get(r.id)?.seconds ?? estimateSeconds(r.distance_m), r.avg_prep_minutes, r.open_order_count) + extra,
       etaSource: legs.get(r.id)?.source ?? 'estimate',
       isDemo: r.is_demo,
+      deliveryMode: r.delivery_mode === 'store' ? 'store' : 'trymed',
       rating: rated.get(r.id)?.avg ?? null, // only real customer ratings, shown from 3 ratings up; never fabricated
       ratingCount: rated.get(r.id)?.count ?? 0,
     }));

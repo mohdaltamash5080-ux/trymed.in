@@ -31,7 +31,7 @@ export class AdminController {
   async detail(@CurrentUser() u: { id: string }, @Param('id', new ParseUUIDPipe()) id: string) {
     const ph = await this.db.one(
       `SELECT id, name, owner_name AS "ownerName", contact_number AS "contactNumber", contact_email AS "contactEmail", address_line AS "addressLine",
-              locality, pincode, gstin, bank_ifsc AS "bankIfsc", delivery_radius_m AS "deliveryRadiusM", opens_at::text AS "opensAt", closes_at::text AS "closesAt",
+              locality, pincode, gstin, bank_ifsc AS "bankIfsc", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", opens_at::text AS "opensAt", closes_at::text AS "closesAt",
               verification_status AS "status", review_note AS "reviewNote", is_demo AS "isDemo",
               ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng
          FROM pharmacies WHERE id=$1`, [id]);

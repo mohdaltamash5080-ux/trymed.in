@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryBadge } from '@/components/DeliveryBadge';
 import { LoadError } from '@/components/LoadError';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -51,7 +52,7 @@ function Detail() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {placed && <div role="status" className="ok-pop flex items-center gap-3 rounded border border-brand/30 bg-brand-mint p-3 text-brand"><DrawnTick size={44} className="shrink-0" /><div><p className="font-bold">Order placed</p><p className="text-sm font-medium">{o.status === 'prescription_review' ? 'The pharmacist will check your prescription next.' : 'The pharmacy will confirm it shortly.'}</p></div></div>}
-      <div><h1 className="text-xl font-bold">Order {o.orderNumber}</h1><p className="text-sm text-muted">{o.pharmacyName} · {dateTime(o.createdAt)}</p>{o.scheduledFor && !['delivered', 'cancelled', 'refunded', 'refund_initiated'].includes(o.status) && <p className="mt-1 inline-block rounded bg-mint px-2 py-0.5 text-sm font-semibold text-brand-dark">Scheduled delivery: {whenLabel(o.scheduledFor)}</p>}</div>
+      <div><h1 className="text-xl font-bold">Order {o.orderNumber}</h1><p className="text-sm text-muted">{o.pharmacyName} · {dateTime(o.createdAt)}</p><DeliveryBadge mode={o.deliveryMode} className="mt-1" />{o.scheduledFor && !['delivered', 'cancelled', 'refunded', 'refund_initiated'].includes(o.status) && <p className="mt-1 inline-block rounded bg-mint px-2 py-0.5 text-sm font-semibold text-brand-dark">Scheduled delivery: {whenLabel(o.scheduledFor)}</p>}</div>
       {!['delivered', 'cancelled', 'refunded', 'delivery_failed'].includes(o.status) && <PushToggle />}
       <section className="card p-4" aria-label="Order progress">
         {o.status === 'awaiting_payment' ? <div className="space-y-2"><p className="font-semibold">Waiting for payment</p><p className="text-sm text-muted">Your items are held for a short time. The pharmacy sees the order only after payment.</p><Link className="btn-primary" href={`/orders/${id}/pay`}>Pay now</Link></div>
@@ -78,7 +79,7 @@ function Detail() {
         {o.dispatchMode === 'nearest' && o.history.some((h: any) => /Sent to/.test(h.note ?? '')) && <ul className="mt-3 space-y-1 text-xs text-muted">{o.history.filter((h: any) => /Sent to/.test(h.note ?? '')).map((h: any, n: number) => <li key={n}>{dateTime(h.createdAt)}: {h.note}</li>)}</ul>}
         {!cancelled && !refunding && !failed && !['awaiting_payment', 'delivery_assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.status) && <p className="mt-3 text-xs text-muted">No delivery estimate is shown until a delivery partner is assigned.</p>}
       </section>
-      {['delivery_assigned', 'picked_up', 'out_for_delivery'].includes(o.status) && <OrderTracking orderId={id} onStatus={load} />}
+      {(o.deliveryMode === 'store' ? ['ready_for_pickup', 'out_for_delivery'] : ['delivery_assigned', 'picked_up', 'out_for_delivery']).includes(o.status) && <OrderTracking orderId={id} onStatus={load} />}
       <section className="card p-4"><h2 className="font-bold">Items</h2>
         <ul className="mt-2 divide-y divide-line text-sm">{o.items.map((i: any, n: number) => <li key={n} className="flex justify-between gap-2 py-1.5"><span>{i.name} × {i.quantity}{i.requiresPrescription && <span className="ml-1.5 rounded bg-danger/10 px-1 text-[10px] font-bold text-danger">Rx</span>}</span><span>{rupees(i.unitPricePaise * i.quantity)}</span></li>)}</ul>
         <dl className="mt-2 space-y-1 border-t border-line pt-2 text-sm">

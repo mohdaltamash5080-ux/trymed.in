@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Bike, KeyRound } from 'lucide-react';
+import { Bike, KeyRound, Store } from 'lucide-react';
 import { api } from '@/lib/api';
 import { LiveMap } from './LiveMap';
 import { DeliveryChat } from './DeliveryChat';
@@ -23,7 +23,20 @@ export function OrderTracking({ orderId, onStatus }: { orderId: string; onStatus
     s.on('status', () => { load(); onStatus?.(); });
     return () => { clearInterval(poll); s.close(); };
   }, [orderId, load, onStatus]);
-  if (!t || !t.partner) return null;
+  if (!t) return null;
+  if (t.storeDelivery) return (
+    <section className="card space-y-3 p-4" aria-label="Delivery by the store">
+      <h2 className="flex items-center gap-2 font-bold"><Store size={18} className="text-brand" /> {t.storeDelivery.name} delivers this order</h2>
+      <p className="text-sm text-muted">{t.status === 'out_for_delivery' ? 'Your order is on its way with the store\'s delivery person.' : 'Your order is packed and the store will send it out shortly.'} Live tracking is not available for store deliveries.</p>
+      {t.storeDelivery.phone && <p className="text-sm">Store phone: <a className="font-semibold text-brand hover:underline" href={`tel:${t.storeDelivery.phone}`}>{t.storeDelivery.phone}</a></p>}
+      {t.deliveryCode && (
+        <div className="rounded border border-brand/30 bg-brand-mint p-3">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-brand"><KeyRound size={16} /> Delivery code</p>
+          <p className="text-2xl font-extrabold tracking-[0.3em]">{t.deliveryCode}</p>
+          <p className="text-xs text-muted">Tell this code to the delivery person only when you have your medicines in hand. Never share it earlier or over a call.</p>
+        </div>)}
+    </section>);
+  if (!t.partner) return null;
   const p = t.partner;
   return (
     <section className="card space-y-3 p-4" aria-label="Delivery tracking">

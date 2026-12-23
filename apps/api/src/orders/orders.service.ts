@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
+import { decrypt, encrypt } from '../common/crypto';
 import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
 import { CheckoutDto } from './dto';
@@ -117,7 +118,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (!r.rowCount) throw new BadRequestException(`${l.name} just went out of stock`);
       await c.query(`INSERT INTO order_items (order_id, inventory_id, medicine_id, name, quantity, unit_price_paise, mrp_paise, requires_prescription) VALUES ($1,$2,$3,$4,$5,$6,$7,false)`, [id, l.inventoryId, l.medicineId, l.name, l.qty, l.price, l.mrp]);
     }
-    await c.query(`UPDATE orders SET pharmacy_id=$2, items_total_paise=$3, delivery_fee_paise=$4, total_paise=$5, offer_since=now() WHERE id=$1`, [id, next.cand.id, next.itemsTotal, wantsFee(next.itemsTotal), next.total]);
+    await c.query(`UPDATE orders SET pharmacy_id=$2, delivery_mode=(SELECT delivery_mode FROM pharmacies WHERE id=$2), items_total_paise=$3, delivery_fee_paise=$4, total_paise=$5, offer_since=now() WHERE id=$1`, [id, next.cand.id, next.itemsTotal, wantsFee(next.itemsTotal), next.total]);
     await c.query(`INSERT INTO order_offers (order_id, pharmacy_id, rank, distance_m, travel_seconds, eta_source) VALUES ($1,$2,$3,$4,$5,$6)`, [id, next.cand.id, tried.length + 1, next.cand.distanceM, next.cand.travelSeconds, next.cand.source]);
     await c.query(`INSERT INTO order_status_history (order_id, status, note) VALUES ($1,'placed',$2)`, [id, `${cur} ${why}. Sent to ${next.cand.name}, the next nearest pharmacy`]);
     return { cancelled: false as const, pharmacyId: next.cand.id, number: o.order_number as string };
@@ -185,7 +186,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
 
     const ph = (await c.query(
-      `SELECT p.verification_status, p.accepting_orders, p.opens_at, p.closes_at, p.weekly_hours, p.special_days, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
+      `SELECT p.verification_status, p.delivery_mode, p.accepting_orders, p.opens_at, p.closes_at, p.weekly_hours, p.special_days, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
     if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders) throw new BadRequestException('This pharmacy is not accepting orders right now');
     if (!ph.in_range) throw new BadRequestException('This pharmacy does not deliver to your address');
     let scheduledFor: string | null = null;
@@ -204,7 +205,9 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
     // Busy-time pricing applies to deliveries as soon as possible; a booked window always pays the normal fee.
-    return { addr, pharmacyId, lines, prescriptionId, quotationId, rxReview, itemsTotal, scheduledFor, nearest, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor ? undefined : await this.demand.current()) };
+    // A store that delivers itself is not affected by TRYMED's busy-time pricing, which exists to pay for TRYMED's delivery partners.
+    const deliveryMode: 'trymed' | 'store' = ph.delivery_mode === 'store' ? 'store' : 'trymed';
+    return { addr, pharmacyId, lines, prescriptionId, quotationId, rxReview, itemsTotal, scheduledFor, nearest, deliveryMode, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor || deliveryMode === 'store' ? undefined : await this.demand.current()) };
   }
 
   async preview(userId: string, d: CheckoutDto) {
@@ -212,7 +215,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       const p = await this.prepare(c, userId, d);
       return { pharmacyId: p.pharmacyId, items: p.lines.map((l) => ({ name: l.name, quantity: l.qty, unitPricePaise: l.price, mrpPaise: l.mrp, requiresPrescription: l.rx })),
         itemsTotalPaise: p.itemsTotal, deliveryFeePaise: p.deliveryFeePaise, platformFeePaise: p.platformFeePaise, totalPaise: p.totalPaise, freeDeliveryAbovePaise: p.freeDeliveryAbovePaise,
-        demandLevel: p.demandLevel, etaExtraMinutes: p.etaExtraMinutes, baseDeliveryFeePaise: p.baseDeliveryFeePaise, scheduledFor: p.scheduledFor,
+        demandLevel: p.demandLevel, etaExtraMinutes: p.etaExtraMinutes, baseDeliveryFeePaise: p.baseDeliveryFeePaise, scheduledFor: p.scheduledFor, deliveryMode: p.deliveryMode,
         store: p.nearest ? { id: p.nearest.id, name: p.nearest.name, locality: p.nearest.locality, distanceMeters: p.nearest.distanceM, etaMinutes: p.nearest.etaMinutes + p.etaExtraMinutes, source: p.nearest.source, offerSeconds: offerSeconds() } : null };
     });
   }
@@ -233,9 +236,9 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       const addrText = [p.addr.line1, p.addr.line2, p.addr.locality, p.addr.city].filter(Boolean).join(', ');
       const number = newNumber();
       const o = (await c.query(
-        `INSERT INTO orders (order_number, user_id, pharmacy_id, address_id, delivery_address, delivery_pincode, delivery_location, payment_method, payment_status, status, payment_expires_at, items_total_paise, delivery_fee_paise, platform_fee_paise, total_paise, prescription_id, quotation_id, idempotency_key)
-         VALUES ($1,$2,$3,$4,$5,$6,ST_SetSRID(ST_MakePoint($7,$8),4326)::geography,$16,$17,$18::text::order_status,$19,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-        [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : p.rxReview ? 'prescription_review' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null])).rows[0];
+        `INSERT INTO orders (order_number, user_id, pharmacy_id, address_id, delivery_address, delivery_pincode, delivery_location, payment_method, payment_status, status, payment_expires_at, items_total_paise, delivery_fee_paise, platform_fee_paise, total_paise, prescription_id, quotation_id, idempotency_key, delivery_mode)
+         VALUES ($1,$2,$3,$4,$5,$6,ST_SetSRID(ST_MakePoint($7,$8),4326)::geography,$16,$17,$18::text::order_status,$19,$9,$10,$11,$12,$13,$14,$15,$20) RETURNING id`,
+        [number, userId, p.pharmacyId, p.addr.id, addrText, p.addr.pincode, p.addr.lng, p.addr.lat, p.itemsTotal, p.deliveryFeePaise, p.platformFeePaise, p.totalPaise, p.prescriptionId, p.quotationId, d.idempotencyKey ?? null, online ? 'online' : 'cod', online ? 'pending' : 'cod_pending', online ? 'awaiting_payment' : p.rxReview ? 'prescription_review' : 'placed', online ? new Date(Date.now() + 15 * 60_000) : null, p.deliveryMode])).rows[0];
       if (p.scheduledFor) await c.query(`UPDATE orders SET scheduled_for=$2 WHERE id=$1`, [o.id, p.scheduledFor]);
       if (p.nearest) {
         await c.query(`UPDATE orders SET dispatch_mode='nearest', offer_since=now() WHERE id=$1`, [o.id]);
@@ -276,7 +279,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     const o = await this.db.one<any>(
       `SELECT o.id, o.order_number AS "orderNumber", o.status, o.payment_method AS "paymentMethod", o.payment_status AS "paymentStatus", o.items_total_paise AS "itemsTotalPaise",
               o.delivery_fee_paise AS "deliveryFeePaise", o.platform_fee_paise AS "platformFeePaise", o.total_paise AS "totalPaise", o.delivery_address AS "deliveryAddress",
-              o.cancel_reason AS "cancelReason", o.payment_expires_at AS "paymentExpiresAt", o.scheduled_for AS "scheduledFor", o.dispatch_mode AS "dispatchMode", CASE WHEN o.status='placed' AND o.dispatch_mode='nearest' THEN GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at), COALESCE(o.offer_since, '-infinity')) + make_interval(secs => ${offerSeconds()}) END AS "offerExpiresAt", o.created_at AS "createdAt", o.prescription_id AS "prescriptionId", p.name AS "pharmacyName", p.locality AS "pharmacyLocality"
+              o.cancel_reason AS "cancelReason", o.payment_expires_at AS "paymentExpiresAt", o.scheduled_for AS "scheduledFor", o.dispatch_mode AS "dispatchMode", o.delivery_mode AS "deliveryMode", CASE WHEN o.status='placed' AND o.dispatch_mode='nearest' THEN GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at), COALESCE(o.offer_since, '-infinity')) + make_interval(secs => ${offerSeconds()}) END AS "offerExpiresAt", o.created_at AS "createdAt", o.prescription_id AS "prescriptionId", p.name AS "pharmacyName", p.locality AS "pharmacyLocality"
          FROM orders o JOIN pharmacies p ON p.id=o.pharmacy_id WHERE o.id=$1 AND o.user_id=$2`, [id, userId]);
     if (!o) throw new NotFoundException();
     const [items, history] = await Promise.all([
@@ -470,7 +473,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     const pharmacyId = await this.staff(userId);
     const rows = await this.db.query(
       `SELECT o.id, o.order_number AS "orderNumber", o.status, o.total_paise AS "totalPaise", o.created_at AS "createdAt", o.scheduled_for AS "scheduledFor", o.prescription_id IS NOT NULL AS "hasPrescription", o.prescription_id AS "prescriptionId", CASE WHEN o.status='placed' AND o.dispatch_mode='nearest' THEN GREATEST(COALESCE((SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.status='placed'), o.created_at), COALESCE(o.offer_since, '-infinity')) + make_interval(secs => ${offerSeconds()}) END AS "offerExpiresAt",
-              split_part(u.full_name,' ',1) AS "customerFirstName", o.delivery_pincode AS "deliveryPincode", o.payment_method AS "paymentMethod"
+              split_part(u.full_name,' ',1) AS "customerFirstName", o.delivery_pincode AS "deliveryPincode", o.payment_method AS "paymentMethod", o.delivery_mode AS "deliveryMode", o.delivery_fee_paise AS "deliveryFeePaise", CASE WHEN o.payment_method='cod' THEN o.total_paise ELSE 0 END AS "cashToCollectPaise",
+              CASE WHEN o.delivery_mode='store' AND o.status IN ('pharmacy_confirmed','packing','ready_for_pickup','out_for_delivery') THEN o.delivery_address END AS "deliveryAddress", CASE WHEN o.delivery_mode='store' AND o.status IN ('pharmacy_confirmed','packing','ready_for_pickup','out_for_delivery') THEN u.mobile END AS "customerPhone"
          FROM orders o JOIN users u ON u.id=o.user_id WHERE o.pharmacy_id=$1 AND o.status <> 'awaiting_payment' AND ($2::text IS NULL OR o.status::text=$2) ORDER BY o.created_at DESC LIMIT 100`, [pharmacyId, status ?? null]);
     const ids = rows.map((r) => r.id);
     const items = ids.length ? await this.db.query(`SELECT order_id, name, quantity FROM order_items WHERE order_id = ANY($1::uuid[])`, [ids]) : [];
@@ -479,7 +483,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   async pharmacyAction(userId: string, id: string, action: string, note?: string) {
     const pharmacyId = await this.staff(userId);
-    let refundId: string | null = null; let passed: Awaited<ReturnType<OrdersService['passOnTx']>> = null;
+    let refundId: string | null = null; let passed: Awaited<ReturnType<OrdersService['passOnTx']>> = null; let wrong: number | null = null;
     const out = await this.db.tx(async (c) => {
       const o = (await c.query(`SELECT * FROM orders WHERE id=$1 AND pharmacy_id=$2 FOR UPDATE`, [id, pharmacyId])).rows[0];
       if (!o) throw new NotFoundException();
@@ -515,10 +519,35 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         await c.query(`UPDATE orders SET status='packing' WHERE id=$1`, [id]); await log('packing', 'Medicines are being packed');
       } else if (action === 'ready') {
         if (o.status !== 'packing') throw new BadRequestException('Start packing first');
-        await c.query(`UPDATE orders SET status='ready_for_pickup' WHERE id=$1`, [id]); await log('ready_for_pickup', 'Ready for pickup');
+        if (o.delivery_mode === 'store') {
+          // The store delivers this order itself: it never goes to TRYMED's delivery partners. The customer's code proves it was handed over.
+          await c.query(`UPDATE orders SET status='ready_for_pickup', delivery_otp_enc=$2, delivery_otp_attempts=0 WHERE id=$1`, [id, encrypt(String(randomInt(0, 10000)).padStart(4, '0'))]);
+          await log('ready_for_pickup', 'Packed. The store will deliver it to you');
+        } else { await c.query(`UPDATE orders SET status='ready_for_pickup' WHERE id=$1`, [id]); await log('ready_for_pickup', 'Ready for pickup'); }
+      } else if (['dispatch', 'deliver', 'fail'].includes(action)) {
+        if (o.delivery_mode !== 'store') throw new BadRequestException('TRYMED delivery partners deliver this order');
+        if (action === 'dispatch') {
+          if (o.status !== 'ready_for_pickup') throw new BadRequestException('Pack the order first');
+          await c.query(`UPDATE orders SET status='out_for_delivery' WHERE id=$1`, [id]); await log('out_for_delivery', 'Out for delivery with the store');
+        } else if (o.status !== 'out_for_delivery') {
+          throw new BadRequestException('Send the order out for delivery first');
+        } else if (action === 'fail') {
+          if (!note?.trim()) throw new BadRequestException('Give a reason');
+          await c.query(`UPDATE orders SET status='delivery_failed', delivery_otp_enc=NULL WHERE id=$1`, [id]); await log('delivery_failed', `Delivery failed: ${note.trim()}`);
+        } else {
+          if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('Too many wrong codes. Contact support.');
+          if (!o.delivery_otp_enc || decrypt(o.delivery_otp_enc) !== (note ?? '').trim()) {
+            await c.query(`UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id=$1`, [id]);
+            wrong = Math.max(0, 4 - o.delivery_otp_attempts);
+          } else {
+            await c.query(`UPDATE orders SET status='delivered', delivered_at=now(), delivery_otp_enc=NULL, payment_status = CASE WHEN payment_method='cod' THEN 'cod_collected' ELSE payment_status END WHERE id=$1`, [id]); await log('delivered', 'Delivered');
+          }
+        }
       }
       return { ok: true };
     });
+    // Wrong-code attempts are saved above, then reported here, so they count.
+    if (wrong !== null) throw new BadRequestException(`Wrong code. ${wrong} attempt(s) left.`);
     if (refundId) await this.payments.dispatchRefund(refundId);
     if (passed) await this.afterPassOn(id, passed);
     return out;

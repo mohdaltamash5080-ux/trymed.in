@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryBadge } from '@/components/DeliveryBadge';
 import { distanceLabel } from '@/lib/storeChoice';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -11,7 +12,7 @@ import { useCart } from '@/lib/cart';
 import { discountPct, rupees } from '@/lib/format';
 import { categoryIcon } from '@/components/icons';
 
-interface Offer { pharmacyId: string; pharmacyName: string; mrpPaise: number; sellingPricePaise: number; available: number; distanceM?: number | null }
+interface Offer { pharmacyId: string; pharmacyName: string; mrpPaise: number; sellingPricePaise: number; available: number; distanceM?: number | null; deliveryMode?: 'trymed' | 'store' }
 interface Alt { id: string; name: string; manufacturer?: string; strength?: string; packSize?: string; requiresPrescription: boolean; minPricePaise: number; mrpPaise: number; pharmacyCount: number }
 interface Detail {
   id: string; name: string; brand?: string; genericName?: string; manufacturer?: string; composition?: string; strength?: string; packSize?: string;
@@ -68,6 +69,7 @@ export default function MedicinePage() {
             {d.offers.map((o, idx) => (
               <li key={o.pharmacyId} className="card flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0"><p className="truncate text-sm font-semibold">{o.pharmacyName}</p>
+                  {o.deliveryMode === 'store' && <DeliveryBadge mode={o.deliveryMode} className="mb-0.5" />}
                   <p className="text-xs text-muted">{[o.distanceM != null ? distanceLabel(o.distanceM) : null, o.available <= 5 ? `Only ${o.available} left` : 'In stock'].filter(Boolean).join(' · ')}</p>
                   {d.offers.length > 1 && (idx === 0 && o.distanceM != null || o.sellingPricePaise === Math.min(...d.offers.map((x) => x.sellingPricePaise))) && (
                     <p className="mt-0.5 flex flex-wrap gap-1 text-[11px] font-semibold">
@@ -75,7 +77,7 @@ export default function MedicinePage() {
                       {o.sellingPricePaise === Math.min(...d.offers.map((x) => x.sellingPricePaise)) && d.offers.some((x) => x.sellingPricePaise > o.sellingPricePaise) && <span className="rounded bg-accent/20 px-1.5 py-0.5 text-charcoal">Lowest price</span>}
                     </p>)}</div>
                 <div className="text-right leading-tight"><div className="font-extrabold">{rupees(o.sellingPricePaise)}</div>{discountPct(o.mrpPaise, o.sellingPricePaise) > 0 && <div className="text-xs text-muted"><span className="line-through">{rupees(o.mrpPaise)}</span> · {discountPct(o.mrpPaise, o.sellingPricePaise)}% off</div>}</div>
-                <button className="btn-primary !h-9" onClick={() => add({ medicineId: d.id, name: d.name, pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, pricePaise: o.sellingPricePaise, mrpPaise: o.mrpPaise, requiresPrescription: d.requiresPrescription })}>Add to Cart</button>
+                <button className="btn-primary !h-9" onClick={() => add({ medicineId: d.id, name: d.name, pharmacyId: o.pharmacyId, pharmacyName: o.pharmacyName, deliveryMode: o.deliveryMode, pricePaise: o.sellingPricePaise, mrpPaise: o.mrpPaise, requiresPrescription: d.requiresPrescription })}>Add to Cart</button>
               </li>
             ))}
           </ul>

@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryBadge } from './DeliveryBadge';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Plus } from 'lucide-react';
@@ -21,7 +22,7 @@ export function MedicineCard({ m }: { m: Medicine }) {
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 5000); return () => clearTimeout(t); }, [notice]);
   const addFrom = (s: StoreOffer, separate: boolean) => {
     setFlash(true);
-    add({ medicineId: m.id, name: m.name, pharmacyId: s.pharmacyId, pharmacyName: s.pharmacyName, pricePaise: s.pricePaise, mrpPaise: s.mrpPaise, requiresPrescription: m.requiresPrescription });
+    add({ medicineId: m.id, name: m.name, pharmacyId: s.pharmacyId, pharmacyName: s.pharmacyName, pricePaise: s.pricePaise, mrpPaise: s.mrpPaise, requiresPrescription: m.requiresPrescription, deliveryMode: s.deliveryMode });
     setNotice(separate ? `Added from ${s.pharmacyName}. It is a separate order with its own delivery fee.` : '');
   };
 
@@ -55,6 +56,7 @@ export function MedicineCard({ m }: { m: Medicine }) {
         )}
       </div>
       <p className="mt-1.5 truncate text-[11px] text-muted" title={store.pharmacyName}>{store.pharmacyName}{store.distanceM != null ? ` · ${distanceLabel(store.distanceM)}` : ''}{m.isDemo ? ' · demo' : ''}</p>
+      {store.deliveryMode === 'store' && <DeliveryBadge mode={store.deliveryMode} className="mt-1" />}
       {cheaper && !inCart && (
         <button type="button" className="mt-1 text-left text-[11px] font-semibold leading-snug text-brand hover:underline" onClick={() => addFrom(cheaper, true)}>
           {rupees(store.pricePaise - cheaper.pricePaise)} less at {cheaper.pharmacyName}{cheaper.distanceM != null ? `, ${distanceLabel(cheaper.distanceM)} away` : ''}. Add from there

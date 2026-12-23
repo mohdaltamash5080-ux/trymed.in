@@ -50,11 +50,11 @@ export class MedicinesService {
               (array_agg(i.pharmacy_id ORDER BY i.selling_price_paise))[1] AS "bestPharmacyId",
               (array_agg(i.pharmacy_name ORDER BY i.selling_price_paise))[1] AS "bestPharmacyName",
               json_agg(json_build_object('pharmacyId', i.pharmacy_id, 'pharmacyName', i.pharmacy_name, 'pricePaise', i.selling_price_paise,
-                'mrpPaise', i.mrp_paise, 'distanceM', i.dist_m) ORDER BY i.dist_m NULLS LAST, i.selling_price_paise) AS stores,
+                'mrpPaise', i.mrp_paise, 'distanceM', i.dist_m, 'deliveryMode', i.delivery_mode) ORDER BY i.dist_m NULLS LAST, i.selling_price_paise) AS stores,
               GREATEST(similarity(m.name, $4), similarity(COALESCE(m.generic_name,''), $4), similarity(COALESCE(m.composition,''), $4)) AS score
          FROM medicines m
          LEFT JOIN medicine_categories c ON c.id = m.category_id
-         JOIN LATERAL (SELECT i.*, p.name AS pharmacy_name,
+         JOIN LATERAL (SELECT i.*, p.name AS pharmacy_name, p.delivery_mode,
                           CASE WHEN $1::float8 IS NULL THEN NULL ELSE round(ST_Distance(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography)) END AS dist_m
                      FROM ${SCOPE} AND i.medicine_id = m.id AND ($10::uuid IS NULL OR i.pharmacy_id = $10)) i ON true
         WHERE ($4 = '' OR m.name ILIKE '%'||$4||'%' OR m.generic_name ILIKE '%'||$4||'%'
@@ -83,7 +83,7 @@ export class MedicinesService {
     const ids = items.map((i) => i.id), qtys = items.map((i) => i.qty);
     const rows = await this.db.query(
       `WITH want AS (SELECT * FROM unnest($1::uuid[], $2::int[]) AS w(medicine_id, qty))
-       SELECT p.id AS "pharmacyId", p.name AS "pharmacyName",
+       SELECT p.id AS "pharmacyId", p.name AS "pharmacyName", p.delivery_mode AS "deliveryMode",
               round(ST_Distance(p.location, ST_SetSRID(ST_MakePoint($4,$3),4326)::geography))::int AS "distanceM",
               json_agg(json_build_object('medicineId', i.medicine_id, 'pricePaise', i.selling_price_paise, 'mrpPaise', i.mrp_paise, 'qty', w.qty)) AS lines,
               SUM(i.selling_price_paise * w.qty)::int AS "totalPaise"
@@ -120,11 +120,11 @@ export class MedicinesService {
     );
     if (!med) throw new NotFoundException('Medicine not found');
     const offers = await this.db.query(
-      `SELECT p.id AS "pharmacyId", p.name AS "pharmacyName", i.mrp_paise AS "mrpPaise",
+      `SELECT p.id AS "pharmacyId", p.name AS "pharmacyName", p.delivery_mode AS "deliveryMode", i.mrp_paise AS "mrpPaise",
               i.selling_price_paise AS "sellingPricePaise", (i.quantity - i.reserved_quantity) AS "available",
               CASE WHEN $1::float8 IS NULL THEN NULL ELSE round(ST_Distance(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography))::int END AS "distanceM"
          FROM ${SCOPE} AND i.medicine_id = $4
-        ORDER BY 6 ASC NULLS LAST, i.selling_price_paise ASC`,
+        ORDER BY 7 ASC NULLS LAST, i.selling_price_paise ASC`,
       [lat ?? null, lng ?? null, null, id],
     );
     return { ...med, offers, alternatives: await this.alternatives(id, lat, lng) };

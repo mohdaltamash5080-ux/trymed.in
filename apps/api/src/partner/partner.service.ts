@@ -43,11 +43,11 @@ export class PartnerService {
       if (dupe.rowCount) throw new ConflictException('This pharmacist registration number is already registered');
       const ph = await c.query(
         `INSERT INTO pharmacies (name, owner_user_id, owner_name, contact_number, contact_email, address_line, locality, pincode, location,
-            delivery_radius_m, opens_at, closes_at, gstin, bank_account_enc, bank_ifsc, verification_status, accepting_orders)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($10,$9),4326)::geography,$11,$12,$13,$14,$15,$16,'submitted',false)
+            delivery_radius_m, opens_at, closes_at, gstin, bank_account_enc, bank_ifsc, delivery_mode, verification_status, accepting_orders)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($10,$9),4326)::geography,$11,$12,$13,$14,$15,$16,$17,'submitted',false)
          RETURNING id`,
         [d.pharmacyName, userId, d.ownerName, `+91${d.contactNumber}`, d.contactEmail.toLowerCase(), d.addressLine, d.locality ?? null, d.pincode,
-         d.lat, d.lng, d.deliveryRadiusM, d.opensAt, d.closesAt, d.gstin ?? null, bankEnc, d.bankIfsc]);
+         d.lat, d.lng, d.deliveryRadiusM, d.opensAt, d.closesAt, d.gstin ?? null, bankEnc, d.bankIfsc, d.deliveryMode ?? 'trymed']);
       const id = ph.rows[0].id;
       await c.query(`INSERT INTO pharmacy_licences (pharmacy_id, licence_number, valid_until) VALUES ($1,$2,$3)`, [id, d.drugLicenceNumber, d.drugLicenceValidUntil]);
       await c.query(`INSERT INTO pharmacists (pharmacy_id, user_id, name, registration_number) VALUES ($1,$2,$3,$4)`, [id, userId, d.pharmacistName, d.pharmacistRegistrationNumber]);
@@ -79,7 +79,7 @@ export class PartnerService {
     const m = await this.membership(userId);
     const ph = await this.db.one(
       `SELECT id, name, locality, pincode, verification_status AS "status", review_note AS "reviewNote", accepting_orders AS "acceptingOrders",
-              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", is_demo AS "isDemo",
+              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", is_demo AS "isDemo",
               weekly_hours AS "weeklyHours", special_days AS "specialDays"
          FROM pharmacies WHERE id=$1`, [m.pharmacyId]);
     const rows = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt", storage_key FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
@@ -256,6 +256,14 @@ export class PartnerService {
     special.sort((a, b) => a.date.localeCompare(b.date));
     await this.db.query(`UPDATE pharmacies SET weekly_hours=$2::jsonb, special_days=$3::jsonb WHERE id=$1`, [m.pharmacyId, JSON.stringify(weekly), JSON.stringify(special)]);
     return { ok: true };
+  }
+
+  /** Who delivers. Owner only; it applies to new orders, and an order already placed keeps the mode it was placed with. */
+  async setDeliveryMode(userId: string, mode: 'trymed' | 'store') {
+    const m = await this.membership(userId, ['owner']);
+    await this.db.query(`UPDATE pharmacies SET delivery_mode=$2 WHERE id=$1`, [m.pharmacyId, mode]);
+    await this.db.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,'pharmacy.delivery_mode','pharmacy',$2)`, [userId, m.pharmacyId]);
+    return { deliveryMode: mode };
   }
 
   async setRadius(userId: string, radiusM: number) {

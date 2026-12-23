@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
-export interface CartItem { medicineId: string; name: string; pharmacyId: string; pharmacyName: string; pricePaise: number; mrpPaise: number; qty: number; requiresPrescription: boolean }
+export interface CartItem { medicineId: string; name: string; pharmacyId: string; pharmacyName: string; pricePaise: number; mrpPaise: number; qty: number; requiresPrescription: boolean; deliveryMode?: 'trymed' | 'store' }
 interface Ctx { items: CartItem[]; loaded: boolean; count: number; add(i: Omit<CartItem, 'qty'>): void; setQty(id: string, qty: number): void; replaceAll(items: CartItem[]): void; remove(id: string): void; clearPharmacy(pharmacyId: string): void; clearRx(pharmacyId: string): void }
 const CartCtx = createContext<Ctx>(null as any);
 export const useCart = () => useContext(CartCtx);

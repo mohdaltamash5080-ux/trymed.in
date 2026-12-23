@@ -1,3 +1,4 @@
+import { DeliveryBadge } from './DeliveryBadge';
 import Link from 'next/link';
 import { Clock, ShieldCheck, Star, Store, UserCheck } from 'lucide-react';
 import { Pharmacy } from '@/lib/api';
@@ -20,6 +21,7 @@ export function PharmacyCard({ p }: { p: Pharmacy }) {
           <span className="flex items-center gap-1 text-muted"><Clock size={12} />{p.opensAt}–{p.closesAt}</span>
           {p.pharmacistAvailable && <span className="flex items-center gap-1 text-muted"><UserCheck size={12} />Pharmacist on duty</span>}
         </p>
+        <DeliveryBadge mode={p.deliveryMode} className="mt-1.5" />
         <div className="mt-2 flex items-center justify-between">
           <span className="flex items-center gap-1 text-[11px] text-muted">
             {p.isDemo ? 'Demonstration store · not a real business' : <><ShieldCheck size={12} className="text-brand" />Verified</>}

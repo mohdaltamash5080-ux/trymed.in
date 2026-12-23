@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryBadge } from '@/components/DeliveryBadge';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -141,6 +142,7 @@ function Checkout() {
         <h2 className="font-bold">Order summary</h2>
         {!preview ? (addressId && !error ? <div className="mt-3 space-y-2" aria-busy="true" aria-label="Checking availability"><div className="skeleton h-16" /><div className="skeleton h-4 w-2/3" /><div className="skeleton h-4 w-1/2" /><div className="skeleton h-4 w-3/5" /></div> : <p className="mt-2 text-sm text-muted">{addressId ? '' : 'Choose an address to see your total.'}</p>) : (
           <>
+            {preview.deliveryMode === 'store' && <div className="mt-2 rounded border border-brand/30 bg-mint p-3 text-sm" data-testid="store-delivery-note"><DeliveryBadge mode="store" /><p className="mt-1 text-xs">This pharmacy delivers the order itself, so any delivery charge below goes to the pharmacy. You will get a delivery code to share only when you have your medicines.</p></div>}
             {preview.store && (
               <div className="mt-2 rounded border border-brand/30 bg-mint p-3 text-sm" data-testid="nearest-store">
                 <p className="font-semibold text-brand-dark">Your order goes to {preview.store.name}</p>

@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { UploadedFileInfo } from '../common/storage';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
-import { AcceptingDto, AddInventoryDto, AdjustStockDto, CsvImportDto, HoursDto, RadiusDto, RegisterPharmacyDto, SubmitMedicineDto, UpdateInventoryDto } from './dto';
+import { AcceptingDto, AddInventoryDto, AdjustStockDto, CsvImportDto, DeliveryModeDto, HoursDto, RadiusDto, RegisterPharmacyDto, SubmitMedicineDto, UpdateInventoryDto } from './dto';
 import { PartnerService } from './partner.service';
 
 type U = { id: string };
@@ -39,6 +39,7 @@ export class PartnerController {
   @Post('inventory-import') import(@CurrentUser() u: U, @Body() d: CsvImportDto) { return this.svc.importCsv(u.id, d.csv); }
 
   @Put('hours') hours(@CurrentUser() u: U, @Body() d: HoursDto) { return this.svc.setHours(u.id, d); }
+  @Put('delivery-mode') mode(@CurrentUser() u: U, @Body() d: DeliveryModeDto) { return this.svc.setDeliveryMode(u.id, d.deliveryMode); }
   @Put('delivery-radius') radius(@CurrentUser() u: U, @Body() d: RadiusDto) { return this.svc.setRadius(u.id, d.radiusM); }
   @Put('accepting') accepting(@CurrentUser() u: U, @Body() d: AcceptingDto) { return this.svc.setAccepting(u.id, d.accepting); }
 }

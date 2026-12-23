@@ -41,10 +41,10 @@ export interface Medicine {
   /** Stores that stock it, nearest first (up to 5). Missing on older saved "recently viewed" entries. */
   stores?: StoreOffer[];
 }
-export interface StoreOffer { pharmacyId: string; pharmacyName: string; pricePaise: number; mrpPaise: number; distanceM: number | null }
+export interface StoreOffer { pharmacyId: string; pharmacyName: string; pricePaise: number; mrpPaise: number; distanceM: number | null; deliveryMode?: 'trymed' | 'store' }
 export interface Pharmacy {
   id: string; name: string; locality: string; pincode: string; distanceMeters: number; opensAt: string; closesAt: string;
-  openNow: boolean; closedToday?: boolean; pharmacistAvailable: boolean; estimatedDeliveryMinutes: number; etaSource?: 'road' | 'estimate'; isDemo: boolean; rating: number | null; ratingCount?: number;
+  openNow: boolean; closedToday?: boolean; pharmacistAvailable: boolean; estimatedDeliveryMinutes: number; etaSource?: 'road' | 'estimate'; isDemo: boolean; deliveryMode?: 'trymed' | 'store'; rating: number | null; ratingCount?: number;
 }
 export interface NearbyResult { serviceable: boolean; message?: string; pharmacies: Pharmacy[] }
 export interface Category { id: number; slug: string; name: string }

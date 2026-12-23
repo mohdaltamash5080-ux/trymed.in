@@ -16,7 +16,7 @@ export default function StoreSettings() {
   const [ph, setPh] = useState<any>(null);
   const [week, setWeek] = useState<Record<string, Day>>({}); const [special, setSpecial] = useState<Special[]>([]);
   const [radius, setRadius] = useState('');
-  const [msgH, setMsgH] = useState<{ ok: boolean; text: string } | null>(null); const [msgR, setMsgR] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msgM, setMsgM] = useState<{ ok: boolean; text: string } | null>(null); const [msgH, setMsgH] = useState<{ ok: boolean; text: string } | null>(null); const [msgR, setMsgR] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => { if (!user) return; api<any>('/partner/me').then((m) => {
     const p = m.pharmacy; setPh(p); setRadius(String(p.deliveryRadiusM));
@@ -70,6 +70,17 @@ export default function StoreSettings() {
         <button className="btn-primary">Save timings</button>
         <p className="text-xs text-muted">Customers see “Closed” while you are outside these hours. For a break right now, use “Pause incoming orders” on the dashboard.</p>
       </form>
+
+      <section className="card space-y-3 p-4" aria-label="Who delivers">
+        <h2 className="font-bold">Who delivers your orders</h2>
+        <p className="text-sm text-muted">Applies to new orders. An order already placed keeps the way it was placed.</p>
+        {(['trymed', 'store'] as const).map((v) => (
+          <label key={v} className={`flex cursor-pointer gap-3 rounded border p-3 ${ph?.deliveryMode === v ? 'border-brand bg-brand-mint' : 'border-line'}`}>
+            <input type="radio" name="deliveryMode" className="mt-1" checked={ph?.deliveryMode === v} onChange={async () => { setMsgM(null); try { await api('/partner/delivery-mode', { method: 'PUT', body: JSON.stringify({ deliveryMode: v }) }); setPh({ ...ph, deliveryMode: v }); setMsgM({ ok: true, text: 'Saved.' }); } catch (x: any) { setMsgM({ ok: false, text: x.message }); } }} />
+            <span><span className="block text-sm font-semibold">{v === 'trymed' ? 'Delivery managed by TRYMED' : 'Delivery managed by my store'}</span><span className="block text-xs text-muted">{v === 'trymed' ? 'TRYMED delivery partners deliver. TRYMED keeps the delivery fee.' : 'Your staff deliver and keep the delivery charge. Customers see a "Delivery managed by store" badge. Only the owner can change this.'}</span></span>
+          </label>))}
+        {note(msgM)}
+      </section>
 
       <form onSubmit={saveRadius} className="card space-y-3 p-4">
         <h2 className="font-bold">Delivery area</h2>
