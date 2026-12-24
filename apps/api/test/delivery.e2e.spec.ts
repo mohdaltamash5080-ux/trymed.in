@@ -57,6 +57,12 @@ describe('Delivery partners, assignment, OTP, tracking, privacy', () => {
     await approve(noDocs).expect(400); // identity + licence required
     const id1 = await apply(p1, emails[1]); const id2 = await apply(p2, emails[2]);
     await approve(id1).expect(200); await approve(id2).expect(200);
+    await online(p1).expect(403); // approved but the agreement is not accepted yet
+    const ag = await request(http()).get('/agreements/delivery').expect(200);
+    await p1.post('/agreements/delivery/accept').send({ version: 'old', signedName: 'Test Rider', confirmed: true }).expect(400);
+    await p1.post('/agreements/delivery/accept').send({ version: ag.body.version, signedName: 'ab', confirmed: true }).expect(400);
+    await p1.post('/agreements/delivery/accept').send({ version: ag.body.version, signedName: 'Test Rider', confirmed: false }).expect(400);
+    for (const a of [p1, p2]) await a.post('/agreements/delivery/accept').send({ version: ag.body.version, signedName: 'Test Rider', confirmed: true }).expect(201);
     await online(p1).expect(200); await online(p2).expect(200);
   });
 

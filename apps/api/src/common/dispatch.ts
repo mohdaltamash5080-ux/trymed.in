@@ -1,3 +1,4 @@
+import { agreementOkSql } from '../agreements/agreements';
 import { Injectable, Logger } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { DbService } from '../db/db.service';
@@ -96,7 +97,7 @@ export class DispatchService {
          FROM pharmacies p
          JOIN unnest($4::uuid[], $5::int[]) AS r(mid, q) ON true
          JOIN pharmacy_inventory i ON i.pharmacy_id = p.id AND i.medicine_id = r.mid AND i.is_available AND i.quantity - i.reserved_quantity >= r.q
-        WHERE p.verification_status = 'approved' AND p.accepting_orders
+        WHERE p.verification_status = 'approved' AND p.accepting_orders AND ${agreementOkSql('p')}
           AND EXISTS (SELECT 1 FROM pharmacy_licences l WHERE l.pharmacy_id = p.id AND l.valid_until >= CURRENT_DATE)
           AND ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$1),4326)::geography, p.delivery_radius_m)
           AND p.id <> ALL($3::uuid[])

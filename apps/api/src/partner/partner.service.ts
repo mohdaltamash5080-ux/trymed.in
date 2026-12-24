@@ -1,3 +1,4 @@
+import { agreementOkSql } from '../agreements/agreements';
 import { searchTokens, tokenConditions } from '../common/search';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
@@ -79,7 +80,7 @@ export class PartnerService {
     const m = await this.membership(userId);
     const ph = await this.db.one(
       `SELECT id, name, locality, pincode, verification_status AS "status", review_note AS "reviewNote", accepting_orders AS "acceptingOrders",
-              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", is_demo AS "isDemo",
+              opens_at::text AS "opensAt", closes_at::text AS "closesAt", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", is_demo AS "isDemo", ${agreementOkSql('pharmacies')} AS "agreementOk", agreement_signed_at AS "agreementSignedAt", agreement_signed_name AS "agreementSignedName", agreement_grandfathered AS "agreementGrandfathered",
               weekly_hours AS "weeklyHours", special_days AS "specialDays"
          FROM pharmacies WHERE id=$1`, [m.pharmacyId]);
     const rows = await this.db.query(`SELECT id, kind, original_name AS "originalName", created_at AS "createdAt", storage_key FROM pharmacy_documents WHERE pharmacy_id=$1 ORDER BY created_at`, [m.pharmacyId]);
@@ -275,6 +276,7 @@ export class PartnerService {
   async setAccepting(userId: string, accepting: boolean) {
     const m = await this.membership(userId, ['owner', 'pharmacist']);
     if (accepting && m.status !== 'approved') throw new ForbiddenException('Only approved pharmacies can accept orders');
+    if (accepting && !(await this.db.one(`SELECT 1 FROM pharmacies p WHERE p.id=$1 AND ${agreementOkSql('p')}`, [m.pharmacyId]))) throw new ForbiddenException('Accept the partner agreement first');
     await this.db.query(`UPDATE pharmacies SET accepting_orders=$2 WHERE id=$1`, [m.pharmacyId, accepting]);
     return { acceptingOrders: accepting };
   }

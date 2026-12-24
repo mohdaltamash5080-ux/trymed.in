@@ -1,3 +1,4 @@
+import { agreementOkSql } from '../agreements/agreements';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomBytes, randomInt } from 'crypto';
 import { decrypt, encrypt } from '../common/crypto';
@@ -186,8 +187,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
 
     const ph = (await c.query(
-      `SELECT p.verification_status, p.delivery_mode, p.accepting_orders, p.opens_at, p.closes_at, p.weekly_hours, p.special_days, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
-    if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders) throw new BadRequestException('This pharmacy is not accepting orders right now');
+      `SELECT p.verification_status, p.delivery_mode, p.accepting_orders, ${agreementOkSql('p')} AS agreement_ok, p.opens_at, p.closes_at, p.weekly_hours, p.special_days, ST_DWithin(p.location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, p.delivery_radius_m) AS in_range FROM pharmacies p WHERE p.id=$1`, [pharmacyId, addr.lng, addr.lat])).rows[0];
+    if (!ph || ph.verification_status !== 'approved' || !ph.accepting_orders || !ph.agreement_ok) throw new BadRequestException('This pharmacy is not accepting orders right now');
     if (!ph.in_range) throw new BadRequestException('This pharmacy does not deliver to your address');
     let scheduledFor: string | null = null;
     if (d.scheduledFor) {

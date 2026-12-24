@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { api } from '@/lib/api';
 import { PHARMACY_ROLES } from '@/lib/roleHome';
 import { InstallApp } from '@/components/InstallApp';
+import { AgreementBanner, AgreementForm } from '@/components/AgreementForm';
 
 const NAV: { href: string; label: string; icon: any; approvedOnly: boolean; pharmacistOnly?: boolean }[] = [
   { href: '/partner/dashboard', label: 'Dashboard', icon: LayoutDashboard, approvedOnly: false },
@@ -26,14 +27,16 @@ export function PartnerArea({ children }: { children: ReactNode }) {
 /** Left-hand menu for signed-in pharmacy staff. The landing page and the application form stay full width. */
 function PartnerShell({ children }: { children: ReactNode }) {
   const { user } = useAuth(); const path = usePathname();
-  const [pharmacy, setPharmacy] = useState<{ name: string; approved: boolean } | null>(null);
+  const [pharmacy, setPharmacy] = useState<{ name: string; approved: boolean; agreementOk: boolean; owner: boolean; reminder: boolean } | null>(null);
   const staff = !!user && PHARMACY_ROLES.includes(user.role as any);
   const plain = path === '/partner' || path.startsWith('/partner/register') || path === '/partner/login';
   useEffect(() => {
     if (!staff || plain) return;
-    api<any>('/partner/me').then((m) => setPharmacy({ name: m.pharmacy?.name ?? '', approved: m.pharmacy?.status === 'approved' })).catch(() => setPharmacy(null));
+    api<any>('/partner/me').then((m) => setPharmacy({ name: m.pharmacy?.name ?? '', approved: m.pharmacy?.status === 'approved', agreementOk: !!m.pharmacy?.agreementOk, owner: m.staffRole === 'owner', reminder: !!m.pharmacy?.agreementGrandfathered && !m.pharmacy?.agreementSignedAt })).catch(() => setPharmacy(null));
   }, [staff, plain]);
   if (!staff || plain) return <>{children}</>;
+  // Once approved, a pharmacy accepts the partner agreement before it can start work.
+  if (pharmacy?.approved && !pharmacy.agreementOk) return <AgreementForm kind="pharmacy" canSign={pharmacy.owner} onSigned={() => window.location.assign('/partner/dashboard')} />;
   const items = NAV.filter((n) => (!n.approvedOnly || pharmacy?.approved) && (!n.pharmacistOnly || user?.role === 'pharmacist'));
   return (
     <div className="md:flex md:items-start md:gap-6">
@@ -46,7 +49,7 @@ function PartnerShell({ children }: { children: ReactNode }) {
           </Link>); })}
         <div className="hidden px-3 pt-3 md:block"><InstallApp tone="light" /></div>
       </nav>
-      <div key={path} className="page-in min-w-0 flex-1">{children}</div>
+      <div key={path} className="page-in min-w-0 flex-1">{pharmacy?.reminder && path !== '/partner/agreement' && <AgreementBanner href="/partner/agreement" />}{children}</div>
     </div>
   );
 }

@@ -83,6 +83,11 @@ describe('Partner platform (requires seeded database + demo accounts)', () => {
     const f = await admin.get(`/admin/documents/${docId}/file`).expect(200);
     expect(f.headers['cache-control']).toContain('no-store');
     await admin.post(`/admin/pharmacies/${pharmacyId}/decision`).send({ decision: 'approve' }).expect(201);
+    // An approved pharmacy only goes live after its owner accepts the partner agreement.
+    const ag = await request(http()).get('/agreements/pharmacy').expect(200);
+    await applicant.put('/partner/accepting').send({ accepting: true }).expect(403); // not accepted yet
+    const me0 = await applicant.get('/partner/me').expect(200); expect(me0.body.pharmacy.agreementOk).toBe(false);
+    await applicant.post('/agreements/pharmacy/accept').send({ version: ag.body.version, signedName: 'Test Owner', confirmed: true }).expect(201);
     const audit = await db.one(`SELECT 1 FROM audit_logs WHERE action='pharmacy.approve' AND entity_id=$1`, [pharmacyId]);
     expect(audit).toBeTruthy();
   });

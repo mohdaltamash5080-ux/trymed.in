@@ -1,3 +1,4 @@
+import { agreementOkSql } from '../agreements/agreements';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard, CurrentUser, AdminRoles, Roles } from '../auth/auth.guard';
@@ -31,7 +32,7 @@ export class AdminController {
   async detail(@CurrentUser() u: { id: string }, @Param('id', new ParseUUIDPipe()) id: string) {
     const ph = await this.db.one(
       `SELECT id, name, owner_name AS "ownerName", contact_number AS "contactNumber", contact_email AS "contactEmail", address_line AS "addressLine",
-              locality, pincode, gstin, bank_ifsc AS "bankIfsc", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", opens_at::text AS "opensAt", closes_at::text AS "closesAt",
+              locality, pincode, gstin, bank_ifsc AS "bankIfsc", delivery_radius_m AS "deliveryRadiusM", delivery_mode AS "deliveryMode", agreement_signed_at AS "agreementSignedAt", agreement_signed_name AS "agreementSignedName", agreement_grandfathered AS "agreementGrandfathered", opens_at::text AS "opensAt", closes_at::text AS "closesAt",
               verification_status AS "status", review_note AS "reviewNote", is_demo AS "isDemo",
               ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng
          FROM pharmacies WHERE id=$1`, [id]);
@@ -74,7 +75,7 @@ export class AdminController {
       }
       await c.query(
         `UPDATE pharmacies SET verification_status=$2::text::verification_status, review_note=$3, reviewed_by=$4, reviewed_at=now(),
-                accepting_orders = CASE WHEN $2::text='approved' THEN true WHEN $2::text IN ('suspended','rejected') THEN false ELSE accepting_orders END WHERE id=$1`,
+                accepting_orders = CASE WHEN $2::text='approved' THEN ${agreementOkSql('pharmacies')} WHEN $2::text IN ('suspended','rejected') THEN false ELSE accepting_orders END WHERE id=$1`,
         [id, t.to, d.note?.trim() ?? null, u.id]);
       await c.query(`INSERT INTO audit_logs (actor_user_id, action, entity, entity_id) VALUES ($1,$2,'pharmacy',$3)`, [u.id, `pharmacy.${d.decision}`, id]);
       return { id, status: t.to };

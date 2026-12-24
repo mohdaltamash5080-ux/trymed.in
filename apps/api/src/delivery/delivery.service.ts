@@ -1,3 +1,4 @@
+import { agreementOkSql } from '../agreements/agreements';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'crypto';
 import { DbService } from '../db/db.service';
@@ -35,14 +36,15 @@ export class DeliveryService {
   }
 
   private async partner(userId: string, mustBeApproved = true) {
-    const p = await this.db.one<any>(`SELECT id, status, is_online, full_name FROM delivery_partners WHERE user_id=$1`, [userId]);
+    const p = await this.db.one<any>(`SELECT id, status, is_online, full_name, ${agreementOkSql('delivery_partners')} AS agreement_ok FROM delivery_partners WHERE user_id=$1`, [userId]);
     if (!p) throw new ForbiddenException('Apply as a delivery partner first');
     if (mustBeApproved && p.status !== 'approved') throw new ForbiddenException('Your application is not approved yet');
+    if (mustBeApproved && !p.agreement_ok) throw new ForbiddenException('Accept the delivery partner agreement first');
     return p as { id: string; status: string; is_online: boolean; full_name: string };
   }
 
   async me(userId: string) {
-    const p = await this.db.one<any>(`SELECT id, full_name AS "fullName", vehicle_type AS "vehicleType", service_pincode AS "servicePincode", status, review_note AS "reviewNote", is_online AS "isOnline", is_demo AS "isDemo" FROM delivery_partners WHERE user_id=$1`, [userId]);
+    const p = await this.db.one<any>(`SELECT id, full_name AS "fullName", vehicle_type AS "vehicleType", service_pincode AS "servicePincode", status, review_note AS "reviewNote", is_online AS "isOnline", is_demo AS "isDemo", ${agreementOkSql('delivery_partners')} AS "agreementOk", agreement_signed_at AS "agreementSignedAt", agreement_signed_name AS "agreementSignedName", agreement_grandfathered AS "agreementGrandfathered" FROM delivery_partners WHERE user_id=$1`, [userId]);
     if (!p) return { registered: false };
     const docs = await this.db.query(`SELECT kind FROM delivery_partner_documents WHERE partner_id=$1`, [p.id]);
     return { registered: true, ...p, documents: docs.map((x) => x.kind) };
@@ -289,7 +291,7 @@ export class DeliveryService {
 
   // ---------- admin ----------
   partners() {
-    return this.db.query(`SELECT dp.id, dp.full_name AS "fullName", dp.vehicle_type AS "vehicleType", dp.service_pincode AS "servicePincode", dp.status, dp.is_online AS "isOnline", dp.is_demo AS "isDemo", dp.created_at AS "createdAt",
+    return this.db.query(`SELECT dp.id, dp.full_name AS "fullName", dp.vehicle_type AS "vehicleType", dp.service_pincode AS "servicePincode", dp.status, dp.is_online AS "isOnline", dp.is_demo AS "isDemo", dp.agreement_signed_at AS "agreementSignedAt", dp.agreement_signed_name AS "agreementSignedName", dp.agreement_grandfathered AS "agreementGrandfathered", dp.created_at AS "createdAt",
         (SELECT array_agg(kind) FROM delivery_partner_documents d WHERE d.partner_id=dp.id) AS documents FROM delivery_partners dp ORDER BY dp.created_at DESC LIMIT 100`);
   }
   async decide(adminId: string, id: string, decision: string, note?: string) {
