@@ -29,7 +29,7 @@ export default function Settings() {
       </section>
       <section className="card p-4" aria-labelledby="appearance">
         <h2 id="appearance" className="font-bold">Appearance</h2>
-        <p className="mt-1 text-sm text-muted">Choose how TRYMED looks. It is saved to your account, so it is the same on every phone or computer you sign in on.</p>
+        <p className="mt-1 text-sm text-muted">Choose how TryMed looks. It is saved to your account, so it is the same on every phone or computer you sign in on.</p>
         <div className="mt-3"><ThemeChoice value={mode} onChange={setMode} /></div>
         <p role="status" className="mt-2 text-xs text-muted">Saved: {mode === 'system' ? 'Default (follows your device)' : mode === 'light' ? 'Light' : 'Dark'}.</p>
       </section>

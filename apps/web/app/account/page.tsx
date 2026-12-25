@@ -122,7 +122,7 @@ export default function Account() {
         <h2 id="acct-h" className="font-bold">Account</h2>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button className="btn-outline" onClick={async () => { await logout(); router.push('/'); }}><LogOut size={16} /> Log out</button>
-          {user.role !== 'customer' ? <p className="text-sm text-muted">This is a {user.role === 'admin' ? 'TRYMED admin' : 'partner'} account, so it cannot be deleted here. An administrator can close it.</p> : !confirmDelete ? <button className="btn-ghost text-danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete account</button> : (
+          {user.role !== 'customer' ? <p className="text-sm text-muted">This is a {user.role === 'admin' ? 'TryMed admin' : 'partner'} account, so it cannot be deleted here. An administrator can close it.</p> : !confirmDelete ? <button className="btn-ghost text-danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete account</button> : (
             <span className="flex flex-wrap items-center gap-2 rounded border border-danger/40 bg-danger/5 p-2 text-sm"><span>Delete your account and saved addresses? This cannot be undone.</span><button className="btn-primary !bg-danger !h-9" onClick={del}>Yes, delete</button><button className="btn-ghost !h-9" onClick={() => setConfirmDelete(false)}>Keep my account</button></span>)}
         </div>
       </section>

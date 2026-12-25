@@ -35,7 +35,7 @@ export class MfaService {
     if (r?.enabled_at) throw new BadRequestException('Multi-factor authentication is already enabled');
     const secret = newSecret();
     await this.db.query(`INSERT INTO admin_mfa (user_id, secret_enc) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET secret_enc=EXCLUDED.secret_enc, failed_attempts=0, locked_until=NULL, last_step=0`, [userId, encrypt(secret)]);
-    const uri = `otpauth://totp/TRYMED:${encodeURIComponent(label)}?secret=${secret}&issuer=TRYMED&algorithm=SHA1&digits=6&period=30`;
+    const uri = `otpauth://totp/TryMed:${encodeURIComponent(label)}?secret=${secret}&issuer=TryMed&algorithm=SHA1&digits=6&period=30`;
     return { secret, otpauthUri: uri };
   }
 

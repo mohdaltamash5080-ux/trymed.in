@@ -77,7 +77,7 @@ export default function StoreSettings() {
         {(['trymed', 'store'] as const).map((v) => (
           <label key={v} className={`flex cursor-pointer gap-3 rounded border p-3 ${ph?.deliveryMode === v ? 'border-brand bg-brand-mint' : 'border-line'}`}>
             <input type="radio" name="deliveryMode" className="mt-1" checked={ph?.deliveryMode === v} onChange={async () => { setMsgM(null); try { await api('/partner/delivery-mode', { method: 'PUT', body: JSON.stringify({ deliveryMode: v }) }); setPh({ ...ph, deliveryMode: v }); setMsgM({ ok: true, text: 'Saved.' }); } catch (x: any) { setMsgM({ ok: false, text: x.message }); } }} />
-            <span><span className="block text-sm font-semibold">{v === 'trymed' ? 'Delivery managed by TRYMED' : 'Delivery managed by my store'}</span><span className="block text-xs text-muted">{v === 'trymed' ? 'TRYMED delivery partners deliver. TRYMED keeps the delivery fee.' : 'Your staff deliver and keep the delivery charge. Customers see a "Delivery managed by store" badge. Only the owner can change this.'}</span></span>
+            <span><span className="block text-sm font-semibold">{v === 'trymed' ? 'Delivery managed by TryMed' : 'Delivery managed by my store'}</span><span className="block text-xs text-muted">{v === 'trymed' ? 'TryMed delivery partners deliver. TryMed keeps the delivery fee.' : 'Your staff deliver and keep the delivery charge. Customers see a "Delivery managed by store" badge. Only the owner can change this.'}</span></span>
           </label>))}
         {note(msgM)}
       </section>

@@ -1,4 +1,4 @@
-# TRYMED mobile (Expo)
+# TryMed mobile (Expo)
 
 Customer and delivery-partner app. Pharmacy and admin tools stay on the web dashboard (they handle prescriptions, payments and settings); those accounts see a "use the web dashboard" screen.
 

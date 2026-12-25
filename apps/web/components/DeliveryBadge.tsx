@@ -1,6 +1,6 @@
 import { Store } from 'lucide-react';
 
-/** Shown wherever a customer sees a pharmacy whose own staff deliver. TRYMED-managed delivery is the default and shows no badge. */
+/** Shown wherever a customer sees a pharmacy whose own staff deliver. TryMed-managed delivery is the default and shows no badge. */
 export function DeliveryBadge({ mode, className = '' }: { mode?: string | null; className?: string }) {
   if (mode !== 'store') return null;
   return (

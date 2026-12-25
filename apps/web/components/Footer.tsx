@@ -3,7 +3,7 @@ import { Logo } from './Logo';
 import { InstallApp } from './InstallApp';
 
 const cols: { title: string; links: [string, string][] }[] = [
-  { title: 'Company', links: [['About TRYMED', 'about'], ['Become a Pharmacy Partner', '../partner'], ['Become a Delivery Partner', 'delivery-partner'], ['Contact Us', 'contact']] },
+  { title: 'Company', links: [['About TryMed', 'about'], ['Become a Pharmacy Partner', '../partner'], ['Become a Delivery Partner', 'delivery-partner'], ['Contact Us', 'contact']] },
   { title: 'Help', links: [['Help Centre', 'help-centre'], ['FAQs', 'faqs'], ['Grievance Support', 'grievance']] },
   { title: 'Policies', links: [['Privacy Policy', '../privacy-policy'], ['Terms and Conditions', '../terms'], ['Refund and Cancellation Policy', 'refunds'], ['Shipping and Delivery Policy', 'shipping-delivery'], ['Prescription Policy', 'prescription-policy']] },
 ];

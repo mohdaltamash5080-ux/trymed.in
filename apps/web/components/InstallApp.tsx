@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 /** "Install app" for the web app: native prompt on Android/desktop Chrome, instructions on iPhone. Hidden once installed. */
 export function InstallApp({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
   const path = usePathname();
-  const label = path.startsWith('/partner') ? 'Install the TRYMED Partner app' : path.startsWith('/delivery') ? 'Install the TRYMED Delivery app' : 'Install the TRYMED app';
+  const label = path.startsWith('/partner') ? 'Install the TryMed Partner app' : path.startsWith('/delivery') ? 'Install the TryMed Delivery app' : 'Install the TryMed app';
   const light = tone === 'light';
   const [evt, setEvt] = useState<any>(null); const [ios, setIos] = useState(false); const [installed, setInstalled] = useState(false); const [help, setHelp] = useState(false);
   useEffect(() => {

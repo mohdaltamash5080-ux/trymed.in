@@ -64,7 +64,7 @@ export default function OrderDetail() {
       <H1>Order {o.orderNumber}</H1><Body muted>{o.pharmacyName} · {when(o.createdAt)}</Body>
       <Card>
         {o.status === 'awaiting_payment' ? (<><Body bold>Waiting for payment</Body><Body muted>Your items are held for a short time. The pharmacy sees the order only after payment.</Body>
-          {cfg?.demo ? <><Notice tone="orange">Demonstration payment. No real money moves.</Notice><Button title="Simulate successful payment" busy={busy} onPress={() => demoPay('success')} /><Button title="Simulate failure" variant="outline" disabled={busy} onPress={() => demoPay('failure')} /></> : <Notice tone="orange">Complete this payment on the TRYMED website.</Notice>}</>)
+          {cfg?.demo ? <><Notice tone="orange">Demonstration payment. No real money moves.</Notice><Button title="Simulate successful payment" busy={busy} onPress={() => demoPay('success')} /><Button title="Simulate failure" variant="outline" disabled={busy} onPress={() => demoPay('failure')} /></> : <Notice tone="orange">Complete this payment on the TryMed website.</Notice>}</>)
           : refunding ? <Body bold style={{ color: c.red }}>Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}. {o.status === 'refunded' ? `Refund of ${rupees(o.totalPaise)} processed to your original payment method.` : `Refund of ${rupees(o.totalPaise)} initiated; your bank sets how long it takes to show.`}</Body>
           : failed ? <Body bold style={{ color: c.red }}>Delivery failed. Our support team will contact you about next steps{o.paymentMethod === 'online' ? ' and any refund' : ''}.</Body>
           : cancelled ? <Body bold style={{ color: c.red }}>Order cancelled{o.cancelReason ? `: ${o.cancelReason}` : ''}</Body>

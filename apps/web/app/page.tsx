@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 
 // Tells Google the site's name and logo. "trymed.in" is the preferred site name; the other spellings are accepted alternatives.
 const jsonLd = [
-  { '@context': 'https://schema.org', '@type': 'WebSite', '@id': SITE_URL + '/#website', url: SITE_URL + '/', name: 'trymed.in', alternateName: ['TryMed', 'trymed', 'TRYMED'], inLanguage: 'en-IN', publisher: { '@id': SITE_URL + '/#organization' } },
-  { '@context': 'https://schema.org', '@type': 'Organization', '@id': SITE_URL + '/#organization', name: 'TryMed', alternateName: ['trymed.in', 'trymed', 'TRYMED'], url: SITE_URL + '/', logo: SITE_URL + '/icons/icon-512.png' },
+  { '@context': 'https://schema.org', '@type': 'WebSite', '@id': SITE_URL + '/#website', url: SITE_URL + '/', name: 'trymed.in', alternateName: ['TryMed', 'trymed', 'TryMed'], inLanguage: 'en-IN', publisher: { '@id': SITE_URL + '/#organization' } },
+  { '@context': 'https://schema.org', '@type': 'Organization', '@id': SITE_URL + '/#organization', name: 'TryMed', alternateName: ['trymed.in', 'trymed', 'TryMed'], url: SITE_URL + '/', logo: SITE_URL + '/icons/icon-512.png' },
 ];
 
 export default function Page() {

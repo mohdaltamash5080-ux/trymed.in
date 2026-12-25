@@ -16,7 +16,7 @@ export default function Home() {
   return (
     <Screen>
       <View style={{ paddingTop: 44, gap: 4 }}>
-        <Text style={{ fontSize: 22, fontWeight: '800', color: c.green }}>TRYMED</Text>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: c.green }}>TryMed</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location" onPress={() => setChange((v) => !v)}><Row><MapPin size={16} color={c.green} /><Body bold>{loc ? loc.label : 'Set your location'}</Body></Row></Pressable>
       </View>
       {(!loc || change) && (

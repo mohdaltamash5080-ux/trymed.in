@@ -63,7 +63,7 @@ export default function NewPrescription() {
       <H2>2. Who is this for?</H2>
       <Choice on={!patientId} onPress={() => setPatientId('')} title={`Myself (${user?.fullName})`} />
       {patients.map((p) => <Choice key={p.id} on={patientId === p.id} onPress={() => setPatientId(p.id)} title={p.name} sub={p.relation ?? undefined} />)}
-      <Body muted>Family members are added on the TRYMED website.</Body>
+      <Body muted>Family members are added on the TryMed website.</Body>
       <Field label="Note for the pharmacist (optional)" maxLength={500} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} value={instructions} onChangeText={setInstructions} />
       <H2>3. Choose a pharmacy</H2>
       <Body muted>Your prescription is shared only with the one pharmacy you choose.</Body>

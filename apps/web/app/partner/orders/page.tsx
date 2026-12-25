@@ -55,7 +55,7 @@ export default function PartnerOrders() {
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{o.hasPrescription && (o.status === 'prescription_review' ? <Link href={`/partner/prescriptions?open=${o.prescriptionId}`} className="btn-primary !h-9" data-testid="check-rx">Check prescription</Link> : <span className="rounded bg-brand-mint px-1.5 py-0.5 text-xs font-semibold text-brand">Verified prescription</span>)}</span>
             <span className="flex gap-2">{NEXT(o).map(([a, l]) => <button key={a} className="btn-primary !h-9" onClick={() => act(o.id, a)}>{l}</button>)}{o.status === 'placed' && <button className="btn-outline !h-9 !border-danger !text-danger" onClick={() => act(o.id, 'reject')}>{o.offerExpiresAt ? 'Decline' : 'Reject'}</button>}</span></div>
         </li>))}</ul>
-      <p className="mt-3 text-xs text-muted">Customer addresses and phone numbers are not shown here. Where TRYMED delivers, a delivery partner collects each order. Where you deliver yourself, the customer’s address and phone appear here only after you accept the order, and only for that order.</p>
+      <p className="mt-3 text-xs text-muted">Customer addresses and phone numbers are not shown here. Where TryMed delivers, a delivery partner collects each order. Where you deliver yourself, the customer’s address and phone appear here only after you accept the order, and only for that order.</p>
     </div>
   );
 }

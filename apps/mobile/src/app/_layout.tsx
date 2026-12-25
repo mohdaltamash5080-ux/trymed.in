@@ -20,7 +20,7 @@ function Gate() {
   return (
     <Stack screenOptions={header}>
       <Stack.Protected guard={!signedIn}><Stack.Screen name="login" options={{ headerShown: false }} /></Stack.Protected>
-      <Stack.Protected guard={signedIn && !supported}><Stack.Screen name="unsupported" options={{ title: 'TRYMED' }} /></Stack.Protected>
+      <Stack.Protected guard={signedIn && !supported}><Stack.Screen name="unsupported" options={{ title: 'TryMed' }} /></Stack.Protected>
       <Stack.Protected guard={needsMfa}><Stack.Screen name="mfa" options={{ title: 'Two-step sign-in' }} /></Stack.Protected>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="index" options={{ headerShown: false }} />

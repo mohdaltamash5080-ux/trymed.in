@@ -11,7 +11,7 @@ const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navi
 /**
  * "Get order updates on this device": asks permission and subscribes the browser or installed app to push.
  * Only generic wording is ever sent (no medicine names). Hidden when the browser cannot do push.
- * On iPhone, push works only after TRYMED is added to the Home Screen.
+ * On iPhone, push works only after TryMed is added to the Home Screen.
  */
 export function PushToggle({ compact = false }: { compact?: boolean }) {
   const { user } = useAuth();

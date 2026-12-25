@@ -4,7 +4,7 @@ import { ReactNode } from 'react';
 
 export const metadata: Metadata = {
   title: 'Terms and Conditions',
-  description: 'The terms for using TRYMED: how ordering, prescriptions, delivery, payments and refunds work, and what each party is responsible for.',
+  description: 'The terms for using TryMed: how ordering, prescriptions, delivery, payments and refunds work, and what each party is responsible for.',
   alternates: { canonical: '/terms' },
 };
 
@@ -16,8 +16,8 @@ const S = ({ id, title, children }: { id: string; title: string; children: React
 const UL = ({ children }: { children: ReactNode }) => <ul className="list-disc space-y-1.5 pl-5">{children}</ul>;
 
 const TOC: [string, string][] = [
-  ['about', 'About TRYMED'], ['account', 'Your account'], ['order', 'Ordering'], ['rx', 'Prescriptions'], ['fees', 'Prices and fees'], ['pay', 'Payment'],
-  ['delivery', 'Delivery'], ['cancel', 'Cancellations and refunds'], ['medical', 'No medical advice'], ['rules', 'Using TRYMED properly'], ['partners', 'Pharmacy and delivery partners'],
+  ['about', 'About TryMed'], ['account', 'Your account'], ['order', 'Ordering'], ['rx', 'Prescriptions'], ['fees', 'Prices and fees'], ['pay', 'Payment'],
+  ['delivery', 'Delivery'], ['cancel', 'Cancellations and refunds'], ['medical', 'No medical advice'], ['rules', 'Using TryMed properly'], ['partners', 'Pharmacy and delivery partners'],
   ['liability', 'Responsibility and liability'], ['ending', 'Suspending or closing accounts'], ['law', 'Governing law'], ['changes', 'Changes'], ['contact', 'Contact and complaints'],
 ];
 
@@ -26,20 +26,20 @@ export default function Terms() {
     <article className="mx-auto max-w-3xl space-y-5 text-sm">
       <header>
         <h1 className="text-2xl font-extrabold">Terms and Conditions</h1>
-        <p className="mt-1 text-muted">TRYMED · Last updated {UPDATED}</p>
-        <p className="mt-3 leading-relaxed">These terms are the agreement between you and TRYMED for using our website and app. Please read them before you order. By creating an account or placing an order you accept them.</p>
+        <p className="mt-1 text-muted">TryMed · Last updated {UPDATED}</p>
+        <p className="mt-3 leading-relaxed">These terms are the agreement between you and TryMed for using our website and app. Please read them before you order. By creating an account or placing an order you accept them.</p>
         <p role="note" className="mt-3 rounded border border-accent/40 bg-accent/5 p-2 text-xs text-charcoal">These terms describe how the service works today. They have not yet been reviewed by a lawyer, and the parts marked "to be confirmed" must be completed by the operating company before public launch.</p>
       </header>
 
       <nav aria-label="On this page" className="card p-4"><p className="font-bold">On this page</p>
         <ol className="mt-2 grid list-decimal gap-x-6 gap-y-1 pl-5 sm:grid-cols-2">{TOC.map(([id, t]) => <li key={id}><a className="text-brand hover:underline" href={`#${id}`}>{t}</a></li>)}</ol></nav>
 
-      <S id="about" title="1. About TRYMED">
-        <p>TRYMED is an online marketplace. It connects you with <b>independent, licensed pharmacies</b> near you and with <b>independent delivery partners</b>.</p>
+      <S id="about" title="1. About TryMed">
+        <p>TryMed is an online marketplace. It connects you with <b>independent, licensed pharmacies</b> near you and with <b>independent delivery partners</b>.</p>
         <UL>
-          <li><b>Medicines are sold and dispensed by the pharmacy you choose</b>, not by TRYMED. The pharmacy is the seller of your order and is responsible for the medicines, their quality, expiry and correct dispensing.</li>
-          <li>TRYMED provides the platform: search, ordering, payment handling, delivery coordination, support and records.</li>
-          <li>Delivery partners are independent and are not employees of TRYMED or of the pharmacy.</li>
+          <li><b>Medicines are sold and dispensed by the pharmacy you choose</b>, not by TryMed. The pharmacy is the seller of your order and is responsible for the medicines, their quality, expiry and correct dispensing.</li>
+          <li>TryMed provides the platform: search, ordering, payment handling, delivery coordination, support and records.</li>
+          <li>Delivery partners are independent and are not employees of TryMed or of the pharmacy.</li>
         </UL>
         <p className="text-muted">Operating company name, registered address and registration details: to be confirmed and published here before launch.</p>
       </S>
@@ -68,7 +68,7 @@ export default function Terms() {
           <li>Prescription-only medicines are supplied only against a <b>valid prescription</b> checked by a registered pharmacist at the pharmacy. They cannot be added to the normal cart.</li>
           <li>You upload your prescription and choose <b>one pharmacy</b>. By choosing it you agree to share the prescription with that pharmacy only.</li>
           <li>The pharmacist may approve the order, ask you a question, offer a substitute that you must accept, or decline it. The reason is shown to you.</li>
-          <li>Some medicines are restricted and are not sold through TRYMED. Medicines that need cold storage cannot be delivered yet.</li>
+          <li>Some medicines are restricted and are not sold through TryMed. Medicines that need cold storage cannot be delivered yet.</li>
           <li>You must upload only your own prescription, or one for a person who has asked you to order for them. Do not alter or reuse a prescription.</li>
         </UL>
         <p>Read the full <L href="/info/prescription-policy">Prescription Policy</L>.</p>
@@ -106,10 +106,10 @@ export default function Terms() {
       </S>
 
       <S id="medical" title="9. No medical advice">
-        <p>Nothing on TRYMED is medical advice, a diagnosis or a treatment recommendation. Product information is provided by the pharmacy and the maker. Always read the label and talk to a doctor or pharmacist about your health, doses and side effects. <b>In a medical emergency call 112.</b></p>
+        <p>Nothing on TryMed is medical advice, a diagnosis or a treatment recommendation. Product information is provided by the pharmacy and the maker. Always read the label and talk to a doctor or pharmacist about your health, doses and side effects. <b>In a medical emergency call 112.</b></p>
       </S>
 
-      <S id="rules" title="10. Using TRYMED properly">
+      <S id="rules" title="10. Using TryMed properly">
         <p>You agree not to:</p>
         <UL>
           <li>use a false identity, a forged or altered prescription, or another person's account;</li>
@@ -118,26 +118,26 @@ export default function Terms() {
           <li>try to break, overload or bypass the security of the service, or collect other people's data from it;</li>
           <li>use the service for anything unlawful.</li>
         </UL>
-        <p>The TRYMED name, logo and the content of the service belong to TRYMED or its licensors. You may use them only to use the service.</p>
+        <p>The TryMed name, logo and the content of the service belong to TryMed or its licensors. You may use them only to use the service.</p>
         <p>Our handling of your personal information is described in the <L href="/privacy-policy">Privacy Policy</L>.</p>
       </S>
 
       <S id="partners" title="11. Pharmacy and delivery partners">
-        <p>Pharmacies and delivery partners who join TRYMED agree to separate partner terms covering verification, licences, conduct, payouts and fees. Those terms are between TRYMED and the partner and do not change your rights here. A pharmacy's payout, any commission and a delivery partner's earnings are not charged to you except as the delivery and platform fees shown at checkout.</p>
+        <p>Pharmacies and delivery partners who join TryMed agree to separate partner terms covering verification, licences, conduct, payouts and fees. Those terms are between TryMed and the partner and do not change your rights here. A pharmacy's payout, any commission and a delivery partner's earnings are not charged to you except as the delivery and platform fees shown at checkout.</p>
         <p className="text-muted">Partner agreements: to be drafted and published by the operating company with legal advice.</p>
       </S>
 
       <S id="liability" title="12. Responsibility and liability">
         <UL>
-          <li>The pharmacy is responsible for the medicines it sells and dispenses. TRYMED is responsible for running the platform with reasonable care.</li>
+          <li>The pharmacy is responsible for the medicines it sells and dispenses. TryMed is responsible for running the platform with reasonable care.</li>
           <li>We try to keep the service available and accurate, but we cannot promise it will always be uninterrupted or error-free, or that every delivery will arrive within the estimated time.</li>
           <li>Nothing in these terms limits any right you have under Indian consumer law that cannot be limited.</li>
         </UL>
-        <p className="text-muted">The extent to which TRYMED limits its liability, and any indemnity: to be drafted by a qualified lawyer. Not included here on purpose.</p>
+        <p className="text-muted">The extent to which TryMed limits its liability, and any indemnity: to be drafted by a qualified lawyer. Not included here on purpose.</p>
       </S>
 
       <S id="ending" title="13. Suspending or closing accounts">
-        <p>You can stop using TRYMED and delete your account at any time. We may suspend or close an account, or decline an order, if these terms are broken, if we suspect fraud or a forged prescription, or if the law requires it. We will tell you why unless the law stops us.</p>
+        <p>You can stop using TryMed and delete your account at any time. We may suspend or close an account, or decline an order, if these terms are broken, if we suspect fraud or a forged prescription, or if the law requires it. We will tell you why unless the law stops us.</p>
       </S>
 
       <S id="law" title="14. Governing law and disputes">
@@ -146,7 +146,7 @@ export default function Terms() {
       </S>
 
       <S id="changes" title="15. Changes to these terms">
-        <p>We may update these terms. We will change the date at the top, and for important changes we will tell you in the app or by notification. Using TRYMED after a change means you accept the updated terms. Orders already placed are not affected.</p>
+        <p>We may update these terms. We will change the date at the top, and for important changes we will tell you in the app or by notification. Using TryMed after a change means you accept the updated terms. Orders already placed are not affected.</p>
       </S>
 
       <S id="contact" title="16. Contact and complaints">

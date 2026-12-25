@@ -21,7 +21,7 @@ class DecisionDto { @IsIn(['approve', 'reject']) decision: string; @IsOptional()
 
 /**
  * Product photos. A pharmacy uploads a photo of a product it stocks; it is stored in the database (so it survives redeploys),
- * stays private until a TRYMED verifier approves it, and only then becomes the product's picture for everyone.
+ * stays private until a TryMed verifier approves it, and only then becomes the product's picture for everyone.
  */
 @Injectable()
 export class PhotosService {
@@ -39,10 +39,10 @@ export class PhotosService {
     if (file.size > MAX_PHOTO_BYTES) throw new BadRequestException('The photo is too large. Use one under 200 KB.');
     const mime = sniffImage(file.buffer);
     if (!mime) throw new BadRequestException('Only JPG, PNG or WebP photos are accepted');
-    // Catalogue photos belong to TRYMED admins. A pharmacy may add a photo only to a medicine it added itself.
+    // Catalogue photos belong to TryMed admins. A pharmacy may add a photo only to a medicine it added itself.
     const inv = await this.db.one<any>(`SELECT i.medicine_id, (m.added_by_pharmacy_id = i.pharmacy_id) AS own FROM pharmacy_inventory i JOIN medicines m ON m.id=i.medicine_id WHERE i.id=$1 AND i.pharmacy_id=$2`, [inventoryId, pharmacyId]);
     if (!inv) throw new NotFoundException();
-    if (!inv.own) throw new ForbiddenException('Photos for catalogue medicines are added by TRYMED. You can add photos for medicines you added yourself.');
+    if (!inv.own) throw new ForbiddenException('Photos for catalogue medicines are added by TryMed. You can add photos for medicines you added yourself.');
     // One photo per pharmacy per product; a new upload replaces it and goes back to review.
     const r = await this.db.one<any>(
       `INSERT INTO medicine_images (medicine_id, pharmacy_id, uploaded_by, mime, data) VALUES ($1,$2,$3,$4,$5)

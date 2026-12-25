@@ -19,7 +19,7 @@ export default function DeliveryCash() {
             <p>Collected on cash orders: <b>{rupees(cash.collectedPaise)}</b></p>
             <p>Handed over: <b>{rupees(cash.depositedPaise)}</b></p>
             <p className="text-base">Still to hand over: <b>{rupees(cash.outstandingPaise)}</b></p>
-            <p className="text-xs text-muted">Hand cash over as instructed by TRYMED. Finance records each hand-over here.</p>
+            <p className="text-xs text-muted">Hand cash over as instructed by TryMed. Finance records each hand-over here.</p>
           </section>
         : <p className="card p-4 text-sm text-muted">You have not collected any cash yet. Cash from cash-on-delivery orders will show up here.</p>)}
     </div>

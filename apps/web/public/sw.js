@@ -1,4 +1,4 @@
-/* TRYMED service worker.
+/* TryMed service worker.
  * Deliberately small: it makes the site installable, shows an offline page when there is no network,
  * caches static build assets, and shows push notifications. It NEVER caches pages, API responses or
  * anything personal (orders, prescriptions, addresses), so stale or private data cannot be served from it. */
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
 // Web push: the server sends generic wording only (no medicine names).
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { /* ignore malformed payloads */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'TRYMED', { body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { link: d.link || '/' }, tag: d.tag }));
+  e.waitUntil(self.registration.showNotification(d.title || 'TryMed', { body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { link: d.link || '/' }, tag: d.tag }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close(); const link = (e.notification.data && e.notification.data.link) || '/';

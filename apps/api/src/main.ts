@@ -10,6 +10,6 @@ async function bootstrap() {
   configure(app);
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port);
-  console.log(`TRYMED API listening on :${port}`);
+  console.log(`TryMed API listening on :${port}`);
 }
 bootstrap();

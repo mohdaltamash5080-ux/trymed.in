@@ -206,7 +206,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
     const itemsTotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
     // Busy-time pricing applies to deliveries as soon as possible; a booked window always pays the normal fee.
-    // A store that delivers itself is not affected by TRYMED's busy-time pricing, which exists to pay for TRYMED's delivery partners.
+    // A store that delivers itself is not affected by TryMed's busy-time pricing, which exists to pay for TryMed's delivery partners.
     const deliveryMode: 'trymed' | 'store' = ph.delivery_mode === 'store' ? 'store' : 'trymed';
     return { addr, pharmacyId, lines, prescriptionId, quotationId, rxReview, itemsTotal, scheduledFor, nearest, deliveryMode, ...computeFees(itemsTotal, await this.settings.get(), scheduledFor || deliveryMode === 'store' ? undefined : await this.demand.current()) };
   }
@@ -376,7 +376,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 <h2>Order summary / invoice ${esc(inv.invoice_number)}</h2><p>Order ${esc(o.orderNumber)} · ${new Date(inv.issued_at).toLocaleDateString('en-IN')}<br>Sold and fulfilled by: ${esc(o.pharmacyName)}${o.pharmacyLocality ? ', ' + esc(o.pharmacyLocality) : ''}<br>Delivered to: ${esc(o.deliveryAddress)}<br>Payment: ${o.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online'} (${esc(o.paymentStatus)})</p>
 <table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${rows}
 <tr class="r"><td colspan="3">Items</td><td>${rs(o.itemsTotalPaise)}</td></tr><tr class="r"><td colspan="3">Delivery fee</td><td>${rs(o.deliveryFeePaise)}</td></tr><tr class="r"><td colspan="3">Platform fee</td><td>${rs(o.platformFeePaise)}</td></tr><tr class="r"><td colspan="3"><b>Total</b></td><td><b>${rs(o.totalPaise)}</b></td></tr></table>
-<p><small>Prices are as billed by the pharmacy and include applicable taxes. A GST/tax breakup is not shown here: the pharmacy's tax invoice is the legal tax document. TRYMED is a marketplace and does not sell medicines.</small></p></body></html>`;
+<p><small>Prices are as billed by the pharmacy and include applicable taxes. A GST/tax breakup is not shown here: the pharmacy's tax invoice is the legal tax document. TryMed is a marketplace and does not sell medicines.</small></p></body></html>`;
   }
 
   private release(c: PoolClient, orderId: string, actor: string, restoreDeducted: boolean) { return releaseStock(c, orderId, actor, restoreDeducted); }
@@ -521,12 +521,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       } else if (action === 'ready') {
         if (o.status !== 'packing') throw new BadRequestException('Start packing first');
         if (o.delivery_mode === 'store') {
-          // The store delivers this order itself: it never goes to TRYMED's delivery partners. The customer's code proves it was handed over.
+          // The store delivers this order itself: it never goes to TryMed's delivery partners. The customer's code proves it was handed over.
           await c.query(`UPDATE orders SET status='ready_for_pickup', delivery_otp_enc=$2, delivery_otp_attempts=0 WHERE id=$1`, [id, encrypt(String(randomInt(0, 10000)).padStart(4, '0'))]);
           await log('ready_for_pickup', 'Packed. The store will deliver it to you');
         } else { await c.query(`UPDATE orders SET status='ready_for_pickup' WHERE id=$1`, [id]); await log('ready_for_pickup', 'Ready for pickup'); }
       } else if (['dispatch', 'deliver', 'fail'].includes(action)) {
-        if (o.delivery_mode !== 'store') throw new BadRequestException('TRYMED delivery partners deliver this order');
+        if (o.delivery_mode !== 'store') throw new BadRequestException('TryMed delivery partners deliver this order');
         if (action === 'dispatch') {
           if (o.status !== 'ready_for_pickup') throw new BadRequestException('Pack the order first');
           await c.query(`UPDATE orders SET status='out_for_delivery' WHERE id=$1`, [id]); await log('out_for_delivery', 'Out for delivery with the store');

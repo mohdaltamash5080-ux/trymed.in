@@ -72,7 +72,7 @@ describe('Notifications', () => {
     const t = (await a.post('/support/tickets').send({ category: 'other', subject: 'Hello support', body: 'Hi' }).expect(201)).body;
     const admin = await adminAgent(app, 'demo-support@trymed.test');
     await admin.post(`/admin/support/tickets/${t.id}/reply`).send({ body: 'Replying' }).expect(201);
-    expect((await a.get('/notifications')).body.items.some((x: any) => x.title === 'New reply from TRYMED support')).toBe(true);
+    expect((await a.get('/notifications')).body.items.some((x: any) => x.title === 'New reply from TryMed support')).toBe(true);
     await db.query(`DELETE FROM support_tickets WHERE id=$1`, [t.id]);
   });
   it('sends to the browser too: subscribe, send once, honour the preference, drop dead subscriptions', async () => {

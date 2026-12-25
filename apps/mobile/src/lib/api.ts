@@ -36,7 +36,7 @@ function refreshTokens(): Promise<boolean> {
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
   let res: Response;
-  try { res = await send(path, method, opts.body); } catch { throw new ApiError('Cannot reach TRYMED. Check your connection and try again.', 0); }
+  try { res = await send(path, method, opts.body); } catch { throw new ApiError('Cannot reach TryMed. Check your connection and try again.', 0); }
   if (res.status === 401 && refresh && !path.startsWith('/auth/')) { if (await refreshTokens()) res = await send(path, method, opts.body); }
   const text = await res.text(); let j: any = null; try { j = text ? JSON.parse(text) : null; } catch {}
   if (!res.ok) { const m = Array.isArray(j?.message) ? j.message[0] : j?.message; throw new ApiError(m || 'Something went wrong. Please try again.', res.status, j?.code); }
@@ -47,7 +47,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 export async function apiUpload<T = any>(path: string, form: FormData): Promise<T> {
   const go = () => fetch(`${API_URL}${path}`, { method: 'POST', headers: { 'x-client': 'mobile', ...(access ? { Authorization: `Bearer ${access}` } : {}) }, body: form });
   let res: Response;
-  try { res = await go(); } catch { throw new ApiError('Cannot reach TRYMED. Check your connection and try again.', 0); }
+  try { res = await go(); } catch { throw new ApiError('Cannot reach TryMed. Check your connection and try again.', 0); }
   if (res.status === 401 && refresh && (await refreshTokens())) res = await go();
   const j: any = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError((Array.isArray(j?.message) ? j.message[0] : j?.message) || 'Upload failed.', res.status);

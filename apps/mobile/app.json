@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "TRYMED",
+    "name": "TryMed",
     "slug": "trymed",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -31,7 +31,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "TRYMED uses your location to show pharmacies that can deliver to you, and to share your position with the customer while you deliver."
+          "locationWhenInUsePermission": "TryMed uses your location to show pharmacies that can deliver to you, and to share your position with the customer while you deliver."
         }
       ],
       [

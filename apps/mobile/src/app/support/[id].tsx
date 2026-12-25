@@ -13,7 +13,7 @@ export default function Ticket() {
   const send = async () => { setBusy(true); setErr(null); try { await api(`/support/tickets/${id}/reply`, { method: 'POST', body: { body: body.trim() } }); setBody(''); await load(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   return (
     <Screen><H1>{t.subject}</H1><Body muted>{t.ticketNumber} · {t.status.replace('_', ' ')} · {when(t.createdAt)}</Body>
-      {t.messages.map((m: any, i: number) => <View key={i} style={{ alignSelf: m.fromStaff ? 'flex-start' : 'flex-end', maxWidth: '88%' }}><Card style={{ backgroundColor: m.fromStaff ? c.white : c.mint }}><Body muted>{m.fromStaff ? 'TRYMED support' : 'You'} · {when(m.createdAt)}</Body><Body>{m.body}</Body></Card></View>)}
+      {t.messages.map((m: any, i: number) => <View key={i} style={{ alignSelf: m.fromStaff ? 'flex-start' : 'flex-end', maxWidth: '88%' }}><Card style={{ backgroundColor: m.fromStaff ? c.white : c.mint }}><Body muted>{m.fromStaff ? 'TryMed support' : 'You'} · {when(m.createdAt)}</Body><Body>{m.body}</Body></Card></View>)}
       {t.status === 'closed' ? <Body muted>This request is closed.</Body> : <><Field label="Reply" multiline maxLength={2000} style={{ minHeight: 90, textAlignVertical: 'top' }} value={body} onChangeText={setBody} /><ErrorText>{err}</ErrorText><Button title="Send reply" busy={busy} disabled={!body.trim()} onPress={send} /></>}</Screen>
   );
 }

@@ -81,7 +81,7 @@ export default function Home() {
       </section>
 
       {/* How it works: a real sequence, so the numbers mean something. */}
-      <section className="mt-8 grid gap-4 sm:grid-cols-3" aria-label="How TRYMED works">
+      <section className="mt-8 grid gap-4 sm:grid-cols-3" aria-label="How TryMed works">
         {[
           { n: 1, t: 'Find your medicine', d: 'Search by name, or upload a prescription for medicines that need one.', I: Search },
           { n: 2, t: 'Choose a nearby pharmacy', d: 'Compare prices and delivery time from licensed stores around you.', I: Store },

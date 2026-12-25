@@ -74,7 +74,7 @@ export class AdminOpsService {
           count(*) FILTER (WHERE o.delivery_mode='store')::int AS stores, COALESCE(sum(o.delivery_fee_paise) FILTER (WHERE o.delivery_mode='store'),0)::bigint AS fee, COALESCE(sum(o.total_paise) FILTER (WHERE o.delivery_mode='store' AND o.payment_method='cod'),0)::bigint AS cash FROM orders o WHERE o.pharmacy_id=$1 AND ${this.eligible}`, [pharmacyId, until])).rows[0];
       if (!t.n) throw new BadRequestException('No unsettled delivered orders up to that date');
       const gross = Number(t.gross); const commission = Math.round(gross * rate / 10000);
-      // Store-delivered orders: the delivery fee is the store's (no commission on it), and cash the store already collected on its cash-on-delivery orders is taken off what TRYMED pays. A negative net means the store owes TRYMED.
+      // Store-delivered orders: the delivery fee is the store's (no commission on it), and cash the store already collected on its cash-on-delivery orders is taken off what TryMed pays. A negative net means the store owes TryMed.
       const fee = Number(t.fee), cash = Number(t.cash), net = gross - commission + fee - cash;
       const st = (await c.query(`INSERT INTO settlements (pharmacy_id, period_end, order_count, gross_paise, commission_bps, commission_paise, net_paise, store_delivery_fee_paise, store_cash_held_paise, store_order_count, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [pharmacyId, until, t.n, gross, rate, commission, net, fee, cash, t.stores, adminId])).rows[0];

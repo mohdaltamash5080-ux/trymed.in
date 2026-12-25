@@ -39,7 +39,7 @@ export function AgreementForm({ kind, canSign = true, onSigned }: { kind: 'pharm
         <form onSubmit={accept} className="card space-y-3 p-4">
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            <span>I have read this agreement and TRYMED’s policies, and I accept them{kind === 'pharmacy' ? ' on behalf of my pharmacy' : ''}.</span>
+            <span>I have read this agreement and TryMed’s policies, and I accept them{kind === 'pharmacy' ? ' on behalf of my pharmacy' : ''}.</span>
           </label>
           <label className="block text-sm">
             <span className="font-semibold">Type your full name to sign</span>
@@ -58,7 +58,7 @@ export function AgreementForm({ kind, canSign = true, onSigned }: { kind: 'pharm
 export function AgreementBanner({ href }: { href: string }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-accent/40 bg-accent/10 p-3 text-sm" data-testid="agreement-banner">
-      <span>Please read and accept the TRYMED partner agreement.</span>
+      <span>Please read and accept the TryMed partner agreement.</span>
       <Link href={href} className="btn-outline">Review and accept</Link>
     </div>
   );

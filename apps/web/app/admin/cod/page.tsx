@@ -17,7 +17,7 @@ export default function CodCash() {
   if (!user || !rows) return err ? <p role="alert" className="card p-5 text-danger">{err}</p> : <div className="skeleton h-40" />;
   return (
     <div className="space-y-5"><h1 className="text-lg font-bold">Cash on delivery</h1>
-      <p className="text-sm text-muted">Cash collected is the total of cash-on-delivery orders a partner delivered. Record each hand-over you receive; the balance is what the partner still owes TRYMED. Hand-overs happen outside this system (cash or bank transfer) and are recorded here with a reference.</p>
+      <p className="text-sm text-muted">Cash collected is the total of cash-on-delivery orders a partner delivered. Record each hand-over you receive; the balance is what the partner still owes TryMed. Hand-overs happen outside this system (cash or bank transfer) and are recorded here with a reference.</p>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {rows.length === 0 ? <p className="card p-4 text-sm text-muted">No cash-on-delivery deliveries yet.</p> : (
         <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-line text-xs text-muted"><tr><th className="p-2">Partner</th><th>Collected</th><th>Handed over</th><th>Outstanding</th><th /></tr></thead>

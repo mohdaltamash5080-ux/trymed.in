@@ -15,7 +15,7 @@ const rs = (paise: number) => '₹' + (paise / 100).toLocaleString('en-IN', { mi
 /** Branded A4 invoice. Prices only as billed by the pharmacy: no tax breakup is invented. */
 export function buildInvoicePdf(d: InvoiceData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margins: { top: 40, left: 40, right: 40, bottom: 0 }, info: { Title: d.invoiceNumber, Author: 'TRYMED', Subject: 'Order summary / invoice' } });
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 40, left: 40, right: 40, bottom: 0 }, info: { Title: d.invoiceNumber, Author: 'TryMed', Subject: 'Order summary / invoice' } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
     doc.registerFont('R', join(ASSETS, 'fonts', 'Inter-Regular.otf')); doc.registerFont('B', join(ASSETS, 'fonts', 'Inter-Bold.otf'));
@@ -86,10 +86,10 @@ export function buildInvoicePdf(d: InvoiceData): Promise<Buffer> {
     row('Total', rs(d.totalPaise), true);
 
     // Note + footer
-    doc.font('R').fontSize(8.5).fillColor(MUTED).text("Prices are as billed by the pharmacy and include applicable taxes. A GST/tax breakup is not shown here: the pharmacy's tax invoice is the legal tax document. TRYMED is a marketplace and does not sell medicines.", L, y + 16, { width: W });
+    doc.font('R').fontSize(8.5).fillColor(MUTED).text("Prices are as billed by the pharmacy and include applicable taxes. A GST/tax breakup is not shown here: the pharmacy's tax invoice is the legal tax document. TryMed is a marketplace and does not sell medicines.", L, y + 16, { width: W });
     const fy = doc.page.height - 56;
     doc.moveTo(L, fy).lineTo(R, fy).lineWidth(0.5).strokeColor(LINE).stroke();
-    doc.font('R').fontSize(8.5).fillColor(MUTED).text('TRYMED · trymed.in · Generated ' + new Date().toLocaleDateString('en-IN') + '. This is a computer-generated summary and needs no signature.', L, fy + 8, { width: W, align: 'center', lineBreak: false });
+    doc.font('R').fontSize(8.5).fillColor(MUTED).text('TryMed · trymed.in · Generated ' + new Date().toLocaleDateString('en-IN') + '. This is a computer-generated summary and needs no signature.', L, fy + 8, { width: W, align: 'center', lineBreak: false });
     doc.end();
   });
 }

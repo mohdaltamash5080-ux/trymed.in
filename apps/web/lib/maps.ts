@@ -21,7 +21,7 @@ export function loadMaps(): Promise<any> {
 
 export interface PickedPlace { lat: number; lng: number; formatted: string; line: string; locality: string; pincode: string }
 
-/** Reads the pieces TRYMED needs out of a Google geocoding result. */
+/** Reads the pieces TryMed needs out of a Google geocoding result. */
 export function parsePlace(lat: number, lng: number, r: any): PickedPlace {
   const get = (...types: string[]) => (r?.address_components ?? []).find((c: any) => types.some((t) => c.types.includes(t)))?.long_name ?? '';
   const locality = get('sublocality_level_1', 'sublocality', 'neighborhood') || get('locality');

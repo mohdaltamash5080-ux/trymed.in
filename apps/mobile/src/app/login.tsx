@@ -15,7 +15,7 @@ export default function Login() {
   const run = async (f: () => Promise<void>) => { setBusy(true); setError(null); try { await f(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   return (
     <Screen>
-      <View style={{ paddingTop: 48 }}><Text style={{ fontSize: 30, fontWeight: '800', color: c.green }}>TRYMED</Text><Body muted>Medicines. Minutes away.</Body></View>
+      <View style={{ paddingTop: 48 }}><Text style={{ fontSize: 30, fontWeight: '800', color: c.green }}>TryMed</Text><Body muted>Medicines. Minutes away.</Body></View>
       <H1>Sign in</H1>
       <View style={{ flexDirection: 'row', backgroundColor: c.mint, borderRadius: 6, padding: 3 }}>
         {((otpOk ? ['otp', 'email'] : ['email']) as Tab[]).map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => { setTab(t); setError(null); }} style={{ flex: 1, padding: 10, borderRadius: 4, backgroundColor: tab === t ? c.white : 'transparent', alignItems: 'center' }}><Text style={{ fontWeight: '600', color: c.charcoal }}>{t === 'otp' ? 'Mobile OTP' : 'Email'}</Text></Pressable>)}
@@ -38,7 +38,7 @@ export default function Login() {
         </>)}
         <ErrorText>{error}</ErrorText>
       </Card>
-      <Body muted>By continuing you agree to TRYMED's terms and privacy policy. Medicines are sold and delivered by licensed partner pharmacies.</Body>
+      <Body muted>By continuing you agree to TryMed's terms and privacy policy. Medicines are sold and delivered by licensed partner pharmacies.</Body>
     </Screen>
   );
 }

@@ -11,14 +11,14 @@ const BASE = { display: 'standalone', orientation: 'portrait', lang: 'en-IN', ba
 export function manifestFor(kind: AppKind, host: string | null | undefined) {
   const own = kindForHost(host) === kind; // this app has its own address
   if (kind === 'customer') {
-    return { ...BASE, id: '/', name: 'TRYMED: Medicines. Minutes away.', short_name: 'TRYMED', description: 'Order medicines from licensed pharmacies near you.', start_url: '/', scope: '/', categories: ['medical', 'shopping'],
+    return { ...BASE, id: '/', name: 'TryMed: Medicines. Minutes away.', short_name: 'TryMed', description: 'Order medicines from licensed pharmacies near you.', start_url: '/', scope: '/', categories: ['medical', 'shopping'],
       icons: [{ src: '/icons/icon-192.png?v=2', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icons/maskable-512.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
       shortcuts: [{ name: 'Search medicines', url: '/search' }, { name: 'Upload prescription', url: '/prescriptions/new' }, { name: 'My orders', url: '/orders' }] };
   }
   const p = kind === 'partner';
   return { ...BASE, id: own ? '/' : `/${kind}/`, scope: own ? '/' : `/${kind}/`, start_url: p ? '/partner/dashboard' : '/delivery', categories: ['medical', 'business'],
-    name: p ? 'TRYMED Partner' : 'TRYMED Delivery', short_name: p ? 'Partner' : 'Delivery',
-    description: p ? 'Run your pharmacy on TRYMED: orders, inventory and prescriptions.' : 'Accept and deliver medicine orders for TRYMED.',
+    name: p ? 'TryMed Partner' : 'TryMed Delivery', short_name: p ? 'Partner' : 'Delivery',
+    description: p ? 'Run your pharmacy on TryMed: orders, inventory and prescriptions.' : 'Accept and deliver medicine orders for TryMed.',
     icons: [{ src: `/icons/${kind}-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: `/icons/${kind}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: `/icons/${kind}-maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
 }
 

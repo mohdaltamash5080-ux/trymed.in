@@ -56,7 +56,7 @@ export default function Checkout() {
       <H2>Payment</H2>
       <Choice on={method === 'cod'} onPress={() => setMethod('cod')} title="Cash on delivery" sub="Pay the delivery partner when you receive your medicines." />
       {cfg?.demo && <Choice on={method === 'online'} onPress={() => setMethod('online')} title="Online (demonstration payment)" sub="No real money moves. Stands in for a payment provider in this test environment." />}
-      {cfg?.available && !cfg?.demo && <Notice tone="orange">Paying online with UPI or card is available on the TRYMED website. This app supports cash on delivery.</Notice>}
+      {cfg?.available && !cfg?.demo && <Notice tone="orange">Paying online with UPI or card is available on the TryMed website. This app supports cash on delivery.</Notice>}
       <Card><H2>Order summary</H2>
         {!preview ? <Body muted>{addressId ? (error ? '' : 'Checking availability…') : 'Choose an address to see your total.'}</Body> : (<>
           {preview.items.map((i: any, n: number) => <Row key={n} style={{ justifyContent: 'space-between' }}><Body style={{ flex: 1 }}>{i.name} × {i.quantity}</Body><Body>{rupees(i.unitPricePaise * i.quantity)}</Body></Row>)}

@@ -39,7 +39,7 @@ export class SupportService {
       // A customer reply reopens a resolved ticket; a staff reply moves an open one to in-progress.
       await c.query(`UPDATE support_tickets SET updated_at=now(), status = CASE WHEN $2 AND status='open' THEN 'in_progress' WHEN NOT $2 AND status='resolved' THEN 'open' ELSE status END WHERE id=$1`, [ticketId, staff]);
     });
-    if (staff) await this.notes.notify(t.user_id, 'support', 'New reply from TRYMED support', 'Open your support request to read it.', `/support/${ticketId}`);
+    if (staff) await this.notes.notify(t.user_id, 'support', 'New reply from TryMed support', 'Open your support request to read it.', `/support/${ticketId}`);
     return { ok: true };
   }
 

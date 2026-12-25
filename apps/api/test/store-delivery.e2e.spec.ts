@@ -38,7 +38,7 @@ describe('Delivery managed by the store', () => {
     await app.close();
   });
 
-  it('registration stores the delivery choice, defaults to TRYMED, and refuses anything else', async () => {
+  it('registration stores the delivery choice, defaults to TryMed, and refuses anything else', async () => {
     const a = request.agent(http()); await a.post('/auth/register').send({ fullName: 'Owner Test', email: regEmail, password: 'longpassword1' }).expect(201);
     const body = { pharmacyName: 'Store Delivery Test', ownerName: 'Owner Test', contactNumber: '9876543210', contactEmail: regEmail, addressLine: '1 Test Road', pincode: '110025', lat: 28.56, lng: 77.29,
       drugLicenceNumber: `DL${stamp}`, drugLicenceValidUntil: '2099-01-01', pharmacistName: 'Ph Test', pharmacistRegistrationNumber: `PR${stamp}`, bankAccountNumber: '123456789012', bankIfsc: 'SBIN0001234', opensAt: '09:00', closesAt: '21:00', deliveryRadiusM: 3000 };
@@ -62,7 +62,7 @@ describe('Delivery managed by the store', () => {
     expect(s.flatMap((m: any) => m.stores).find((x: any) => x.pharmacyId === jamia).deliveryMode).toBe('store');
   });
 
-  it('a store-delivered order skips the TRYMED delivery pool and the store completes it with the customer code', async () => {
+  it('a store-delivered order skips the TryMed delivery pool and the store completes it with the customer code', async () => {
     await mode('store');
     const id = await order();
     expect((await cust.get(`/orders/${id}`).expect(200)).body.deliveryMode).toBe('store');
@@ -84,7 +84,7 @@ describe('Delivery managed by the store', () => {
     expect(done.history.map((h: any) => h.status)).toEqual(expect.arrayContaining(['ready_for_pickup', 'out_for_delivery', 'delivered']));
   });
 
-  it('TRYMED-managed orders are unchanged: no store actions, and the pharmacy has no customer address', async () => {
+  it('TryMed-managed orders are unchanged: no store actions, and the pharmacy has no customer address', async () => {
     await mode('trymed');
     const id = await order(); await packed(id);
     await act(id, 'dispatch').expect(400);

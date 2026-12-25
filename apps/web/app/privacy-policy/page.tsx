@@ -4,7 +4,7 @@ import { ReactNode } from 'react';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
-  description: 'How TRYMED collects, uses, shares and protects your personal information, and the choices you have.',
+  description: 'How TryMed collects, uses, shares and protects your personal information, and the choices you have.',
   alternates: { canonical: '/privacy-policy' },
 };
 
@@ -27,8 +27,8 @@ export default function PrivacyPolicy() {
     <article className="mx-auto max-w-3xl space-y-5 text-sm">
       <header>
         <h1 className="text-2xl font-extrabold">Privacy Policy</h1>
-        <p className="mt-1 text-muted">TRYMED · Last updated {UPDATED}</p>
-        <p className="mt-3 leading-relaxed">TRYMED helps you order medicines and healthcare products from licensed pharmacies near you. Medicine and health information is sensitive, so this page explains in plain words what we collect, why, who can see it, and what you can do about it.</p>
+        <p className="mt-1 text-muted">TryMed · Last updated {UPDATED}</p>
+        <p className="mt-3 leading-relaxed">TryMed helps you order medicines and healthcare products from licensed pharmacies near you. Medicine and health information is sensitive, so this page explains in plain words what we collect, why, who can see it, and what you can do about it.</p>
         <p role="note" className="mt-3 rounded border border-accent/40 bg-accent/5 p-2 text-xs text-charcoal">This policy describes how the service works today. It has not yet been reviewed by a lawyer, and the details marked "to be confirmed" must be completed by the operating company before public launch.</p>
       </header>
 
@@ -36,7 +36,7 @@ export default function PrivacyPolicy() {
         <ol className="mt-2 grid list-decimal gap-x-6 gap-y-1 pl-5 sm:grid-cols-2">{TOC.map(([id, t]) => <li key={id}><a className="text-brand hover:underline" href={`#${id}`}>{t}</a></li>)}</ol></nav>
 
       <S id="who" title="1. Who we are">
-        <p>TRYMED is a marketplace. Medicines are sold and dispensed by independent licensed partner pharmacies, and delivered by independent delivery partners. TRYMED runs the website and app that connect you with them. For the personal information described here, TRYMED decides why and how it is used.</p>
+        <p>TryMed is a marketplace. Medicines are sold and dispensed by independent licensed partner pharmacies, and delivered by independent delivery partners. TryMed runs the website and app that connect you with them. For the personal information described here, TryMed decides why and how it is used.</p>
         <p className="text-muted">Operating company name, registered address and registration details: to be confirmed and published here before launch.</p>
       </S>
 
@@ -74,7 +74,7 @@ export default function PrivacyPolicy() {
           <li><b>Pharmacies:</b> the single pharmacy you order from sees the items, your name and delivery address needed to fill the order. A prescription is shared only with the one pharmacy you choose, after you agree, and only registered pharmacists there can open it.</li>
           <li><b>Delivery partners:</b> see your first name, delivery address and map point, the pick-up details, the delivery code check and, for cash orders, the amount to collect. They do <b>not</b> see what medicines you ordered or any prescription.</li>
           <li><b>You:</b> see your delivery partner's first name and live position on the map during a delivery.</li>
-          <li><b>TRYMED staff:</b> see only what their role needs. Staff accounts must use two-step verification, and their actions on money, settings and verification are logged.</li>
+          <li><b>TryMed staff:</b> see only what their role needs. Staff accounts must use two-step verification, and their actions on money, settings and verification are logged.</li>
           <li><b>Notifications:</b> wording is generic and does not reveal medicine names.</li>
           <li><b>Authorities:</b> we may disclose information when the law requires it, for example to a court or a regulator.</li>
         </UL>
@@ -131,7 +131,7 @@ export default function PrivacyPolicy() {
       </S>
 
       <S id="children" title="11. Children">
-        <p>TRYMED is meant for people aged 18 and over. If you are younger, please use it only with a parent or guardian, who is responsible for the account. We do not knowingly collect information from children without a parent or guardian's consent.</p>
+        <p>TryMed is meant for people aged 18 and over. If you are younger, please use it only with a parent or guardian, who is responsible for the account. We do not knowingly collect information from children without a parent or guardian's consent.</p>
       </S>
 
       <S id="changes" title="12. Changes to this policy">

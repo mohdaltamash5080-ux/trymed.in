@@ -17,7 +17,7 @@ export default function Account() {
       <Button title="Support" variant="outline" onPress={() => router.push('/support')} />
       <Button title="Turn on push notifications" variant="outline" onPress={async () => { try { setMsg(await registerForPush()); } catch { setMsg('Could not turn on push notifications on this device.'); } }} />
       {msg && <Notice>{msg}</Notice>}
-      <Body muted>Payments by UPI or card, PDF prescriptions and family profiles are on the TRYMED website.</Body>
+      <Body muted>Payments by UPI or card, PDF prescriptions and family profiles are on the TryMed website.</Body>
       <Button title="Sign out" variant="danger" onPress={logout} />
     </Screen>
   );

@@ -23,7 +23,7 @@ export default function Inventory() {
   const loadSubs = useCallback(() => api<Sub[]>('/partner/medicines').then(setSubs).catch(() => {}), []);
   useEffect(() => { if (user) loadSubs(); }, [user, loadSubs]);
   useEffect(() => { if (newOpen && cats.length === 0) api<any[]>('/categories').then((c) => { setCats(c); setNf((x) => (x.categorySlug ? x : { ...x, categorySlug: c[0]?.slug ?? '' })); }).catch(() => {}); }, [newOpen, cats.length]);
-  const submitNew = (e: React.FormEvent) => { e.preventDefault(); act(async () => { await api('/partner/medicines', { method: 'POST', body: JSON.stringify(nf) }); setNf({ ...NEW_EMPTY, categorySlug: cats[0]?.slug ?? '' }); setNewOpen(false); loadSubs(); }, 'Sent to TRYMED for approval. Once approved, search for it under Add product and enter your price and stock.'); };
+  const submitNew = (e: React.FormEvent) => { e.preventDefault(); act(async () => { await api('/partner/medicines', { method: 'POST', body: JSON.stringify(nf) }); setNf({ ...NEW_EMPTY, categorySlug: cats[0]?.slug ?? '' }); setNewOpen(false); loadSubs(); }, 'Sent to TryMed for approval. Once approved, search for it under Add product and enter your price and stock.'); };
   const [hist, setHist] = useState<{ id: string; rows: any[] } | null>(null);
   const [importErrors, setImportErrors] = useState<{ row: number; message: string }[]>([]);
 
@@ -42,7 +42,7 @@ export default function Inventory() {
       const fd = new FormData(); fd.append('file', blob, 'photo.jpg');
       const res = await fetch(`/api/partner/inventory/${i.id}/photo`, { method: 'POST', body: fd, credentials: 'include' });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.message || 'Upload failed'); }
-      setMsg({ ok: true, text: `Photo for ${i.name} sent for review. It shows to customers once TRYMED approves it.` }); loadPhotos();
+      setMsg({ ok: true, text: `Photo for ${i.name} sent for review. It shows to customers once TryMed approves it.` }); loadPhotos();
     } catch (e: any) { setMsg({ ok: false, text: e.message || 'Could not read that photo. Use a JPG, PNG or WebP file.' }); }
   };
   const load = useCallback(() => api<Item[]>(`/partner/inventory?q=${encodeURIComponent(q)}`).then(setItems).catch((e) => { setItems([]); setMsg({ ok: false, text: e.message }); }), [q]);
@@ -99,21 +99,21 @@ export default function Inventory() {
 
       {newOpen && (
         <form onSubmit={submitNew} className="card grid gap-3 p-4 md:grid-cols-3" aria-label="Request a new medicine">
-          <div className="md:col-span-3"><h2 className="font-bold">Request a medicine that is missing</h2><p className="text-xs text-muted">TRYMED checks it and sets whether it needs a prescription. Customers cannot see it until it is approved. After approval you can add your own photo of the pack.</p></div>
+          <div className="md:col-span-3"><h2 className="font-bold">Request a medicine that is missing</h2><p className="text-xs text-muted">TryMed checks it and sets whether it needs a prescription. Customers cannot see it until it is approved. After approval you can add your own photo of the pack.</p></div>
           {([['name', 'Name', true], ['brand', 'Brand'], ['genericName', 'Generic name'], ['manufacturer', 'Manufacturer'], ['composition', 'Composition'], ['strength', 'Strength'], ['packSize', 'Pack size, e.g. strip of 10', true]] as [keyof typeof NEW_EMPTY, string, boolean?][]).map(([k, label, req]) => <label key={k} className="block text-sm">{label}<input className="input mt-1" required={req} value={nf[k]} onChange={(e) => setNf({ ...nf, [k]: e.target.value })} /></label>)}
           <label className="block text-sm">Category<select className="input mt-1" value={nf.categorySlug} onChange={(e) => setNf({ ...nf, categorySlug: e.target.value })}>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
           <div className="md:col-span-3"><button className="btn-primary">Send for approval</button></div>
         </form>)}
-      {subs.length > 0 && <div className="card p-3 text-sm"><h2 className="font-bold">Medicines you requested</h2><ul className="mt-1 divide-y divide-line">{subs.map((s) => <li key={s.id} className="flex flex-wrap justify-between gap-2 py-1.5"><span>{s.name}<span className="text-xs text-muted"> {[s.brand, s.strength, s.packSize].filter(Boolean).join(' · ')}</span></span><span className={`text-xs ${s.status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{s.status === 'pending' ? 'Waiting for TRYMED approval' : s.status === 'approved' ? 'Approved: add it under Add product' : `Rejected${s.note ? `: ${s.note}` : ''}`}</span></li>)}</ul></div>}
+      {subs.length > 0 && <div className="card p-3 text-sm"><h2 className="font-bold">Medicines you requested</h2><ul className="mt-1 divide-y divide-line">{subs.map((s) => <li key={s.id} className="flex flex-wrap justify-between gap-2 py-1.5"><span>{s.name}<span className="text-xs text-muted"> {[s.brand, s.strength, s.packSize].filter(Boolean).join(' · ')}</span></span><span className={`text-xs ${s.status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{s.status === 'pending' ? 'Waiting for TryMed approval' : s.status === 'approved' ? 'Approved: add it under Add product' : `Rejected${s.note ? `: ${s.note}` : ''}`}</span></li>)}</ul></div>}
 
       {popular && <PopularMedicines onDone={(text, ok) => { setMsg({ ok, text }); if (ok) setPopular(false); load(); }} />}
 
       {adding && (
         <div className="card space-y-3 p-4">
-          <div><label htmlFor="cq" className="text-sm font-medium">Search the TRYMED catalogue</label>
+          <div><label htmlFor="cq" className="text-sm font-medium">Search the TryMed catalogue</label>
             <input id="cq" className="input mt-1" value={cq} onChange={(e) => { setCq(e.target.value); setPick(null); }} placeholder="Type a medicine or product name, e.g. Dolo" autoComplete="off" />
-            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You enter the MRP from your pack, your selling price and how many you have. Products missing from the catalogue are added by TRYMED admins.</p></div>
-          {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : searching && cat.length === 0 ? <p className="text-sm text-muted">Searching…</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found for “{cq.trim()}”. Try fewer words, such as just the medicine name. TRYMED admins add new products to the catalogue.</p> : (
+            <p className="mt-1 text-xs text-muted">Pick the products you have in your shop. You enter the MRP from your pack, your selling price and how many you have. Products missing from the catalogue are added by TryMed admins.</p></div>
+          {!pick && (!cq.trim() ? <p className="text-sm text-muted">Start typing to search.</p> : searching && cat.length === 0 ? <p className="text-sm text-muted">Searching…</p> : cat.length === 0 ? <p className="text-sm text-muted">No product found for “{cq.trim()}”. Try fewer words, such as just the medicine name. TryMed admins add new products to the catalogue.</p> : (
             <ul className="divide-y divide-line rounded border border-line">
               {cat.map((m) => (
                 <li key={m.id}><button type="button" disabled={m.alreadyListed} onClick={() => { setPick(m); setQty(''); setPrice(''); setMrp(''); }} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-brand-mint disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
@@ -150,7 +150,7 @@ export default function Inventory() {
                     <button className="font-semibold text-brand hover:underline" onClick={() => adjust(i)}>Stock</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => changePrice(i)}>Price</button>
                     <button className="font-semibold text-brand hover:underline" onClick={() => act(() => api(`/partner/inventory/${i.id}`, { method: 'PATCH', body: JSON.stringify({ isAvailable: !i.isAvailable }) }), i.isAvailable ? 'Product hidden' : 'Product listed')}>{i.isAvailable ? 'Hide' : 'List'}</button>
-                    {i.canPhoto && <label className="cursor-pointer font-semibold text-brand hover:underline">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>}{photos[i.id] && <span title={photos[i.id].status === 'pending' ? 'TRYMED checks each photo before customers see it. This usually needs one approval.' : photos[i.id].reason} className={`ml-1 text-xs ${photos[i.id].status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{photos[i.id].status === 'pending' ? 'Waiting for TRYMED approval' : photos[i.id].status === 'approved' ? 'approved' : `rejected${photos[i.id].reason ? `: ${photos[i.id].reason}` : ''}`}</span>}
+                    {i.canPhoto && <label className="cursor-pointer font-semibold text-brand hover:underline">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>}{photos[i.id] && <span title={photos[i.id].status === 'pending' ? 'TryMed checks each photo before customers see it. This usually needs one approval.' : photos[i.id].reason} className={`ml-1 text-xs ${photos[i.id].status === 'rejected' ? 'text-danger' : 'text-muted'}`}>{photos[i.id].status === 'pending' ? 'Waiting for TryMed approval' : photos[i.id].status === 'approved' ? 'approved' : `rejected${photos[i.id].reason ? `: ${photos[i.id].reason}` : ''}`}</span>}
                     <button aria-label={`Stock history for ${i.name}`} className="align-middle text-muted hover:text-charcoal" onClick={() => showHist(i)}><History size={14} /></button>
                   </td>
                 </tr>))}

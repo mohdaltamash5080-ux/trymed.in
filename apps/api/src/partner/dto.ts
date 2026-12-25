@@ -23,7 +23,7 @@ export class RegisterPharmacyDto {
   @Matches(HHMM, { message: 'Enter the opening time as HH:MM' }) opensAt: string;
   @Matches(HHMM, { message: 'Enter the closing time as HH:MM' }) closesAt: string;
   @Type(() => Number) @IsInt({ message: 'Delivery radius must be a whole number of metres' }) @Min(500, { message: 'Delivery radius must be at least 500 metres' }) @Max(10000, { message: 'Delivery radius can be at most 10000 metres' }) deliveryRadiusM: number;
-  @IsOptional() @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TRYMED or your store' }) deliveryMode?: 'trymed' | 'store';
+  @IsOptional() @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TryMed or your store' }) deliveryMode?: 'trymed' | 'store';
 }
 
 export class AddInventoryDto {
@@ -57,14 +57,14 @@ export class HoursDto {
 }
 
 export class DeliveryModeDto {
-  @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TRYMED or your store' }) deliveryMode: 'trymed' | 'store';
+  @IsIn(['trymed', 'store'], { message: 'Choose who manages delivery: TryMed or your store' }) deliveryMode: 'trymed' | 'store';
 }
 
 export class RadiusDto {
   @Type(() => Number) @IsInt({ message: 'Delivery radius must be a whole number of metres' }) @Min(500, { message: 'Delivery radius must be at least 500 metres' }) @Max(10000, { message: 'Delivery radius can be at most 10000 metres' }) radiusM: number;
 }
 
-/** A medicine a pharmacy asks TRYMED to add. It is always created as prescription-only and hidden until an admin approves it. */
+/** A medicine a pharmacy asks TryMed to add. It is always created as prescription-only and hidden until an admin approves it. */
 export class SubmitMedicineDto {
   @IsString() @MinLength(2) @MaxLength(150) name: string;
   @IsOptional() @IsString() @MaxLength(100) brand?: string;
